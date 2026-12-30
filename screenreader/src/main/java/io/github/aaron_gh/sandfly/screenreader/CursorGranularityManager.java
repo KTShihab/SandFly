@@ -772,6 +772,18 @@ public class CursorGranularityManager {
         }
         noteMove(requestedGranularity, forward, currentNode, count, "SandFly over a word", true);
         return SUCCESS;
+      } else if (requestedGranularity == CursorGranularity.CHARACTER
+          && (range =
+                  granularityTraversal.traverseCharacterInFrameworkText(
+                      currentNode, forward, isSelectionModeActive(), eventId))
+              != null) {
+        if (!isSelectionModeActive()) {
+          frameworkTextMoves.onCursorMovedSpoken(
+              currentNode, forward, CursorGranularity.CHARACTER.value, range[0], range[1]);
+        }
+        noteMove(
+            requestedGranularity, forward, currentNode, count, "SandFly inside a letter", true);
+        return SUCCESS;
       } else {
         showWebTextOnScreen(currentNode, eventId);
         FrameworkTextMoves.@Nullable Move spoken =

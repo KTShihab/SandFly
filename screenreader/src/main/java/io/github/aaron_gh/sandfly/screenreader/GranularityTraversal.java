@@ -685,6 +685,83 @@ public final class GranularityTraversal {
   }
 
   /**
+   * Moves the cursor of text the framework moves through, a focused edit text or selectable text,
+   * over one character when the app's own character goes over a different text: a letter of a
+   * Brahmic script and the marks after it are a character each here, where the app stops on the
+   * whole cluster. Every other move is left to the app, so its cursor stays the only one.
+   *
+   * <p>In copying mode the selection is extended over the character rather than a cursor moved.
+   *
+   * @return the range the cursor moved over, or null if it was left to the framework.
+   */
+  public int @Nullable [] traverseCharacterInFrameworkText(
+      AccessibilityNodeInfoCompat node, boolean forward, boolean selectionMode, EventId eventId) {
+    boolean editing = Role.getRole(node) == Role.ROLE_EDIT_TEXT && node.isFocused();
+    if (!(editing || AccessibilityNodeInfoUtils.isNonEditableSelectableText(node))
+        || node.isPassword()
+        || node.isShowingHintText()) {
+      return null;
+    }
+    CharSequence text = getIterableTextForAccessibility(node);
+    if (TextUtils.isEmpty(text)
+        || characterInFrameworkText(text, movingEnd(node, text, forward, selectionMode), forward)
+            == null) {
+      return null;
+    }
+    if (!node.refresh()) {
+      return null;
+    }
+    text = getIterableTextForAccessibility(node);
+    if (TextUtils.isEmpty(text)) {
+      return null;
+    }
+    int current = movingEnd(node, text, forward, selectionMode);
+    if (current > text.length()) {
+      return null;
+    }
+    int[] range = characterInFrameworkText(text, current, forward);
+    if (range == null) {
+      return null;
+    }
+    int cursor = forward ? range[1] : range[0];
+    moveCursorInFrameworkText(
+        node,
+        editing,
+        selectionMode,
+        cursor,
+        range,
+        text,
+        CursorGranularity.CHARACTER.value,
+        forward,
+        eventId);
+    return range;
+  }
+
+  /**
+   * The character to move over from {@code current} in {@code text}, or null when the app's own
+   * character goes over the same text.
+   */
+  int[] characterInFrameworkText(CharSequence text, int current, boolean forward) {
+    TextSegmentIterator iterator =
+        GranularityIterator.getIteratorForGranularity(text, CursorGranularity.CHARACTER.value);
+    int[] range = forward ? iterator.following(current) : iterator.preceding(current);
+    if (range == null) {
+      return null;
+    }
+    int[] appRange =
+        FrameworkTextSegments.move(
+            text.toString(),
+            AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_CHARACTER,
+            forward,
+            current,
+            Locale.getDefault());
+    if (appRange != null && appRange[0] == range[0] && appRange[1] == range[1]) {
+      return null;
+    }
+    return range;
+  }
+
+  /**
    * Moves the cursor of text the framework moves through to {@code cursor}, and speaks the move
    * over the range that {@code cursor} is at the end of.
    */

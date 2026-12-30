@@ -333,6 +333,79 @@ class CombiningMarkNavigationTest {
     assertNull(traversal().wordInFrameworkText("\u304B\u3099\u304F", 0, true))
   }
 
+  /** The app's own character move, the one the framework makes where SandFly leaves it to it. */
+  private fun appCharacterMove(text: String, forward: Boolean, cursor: Int): IntArray? =
+    FrameworkTextSegments.move(
+      text,
+      AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_CHARACTER,
+      forward,
+      cursor,
+      Locale.getDefault(),
+    )
+
+  @Test
+  fun aCharacterInsideALetterIsMovedOverHere() {
+    val traversal = traversal()
+    // സു is one cluster to the app, and the letter and its vowel sign are characters of their own.
+    assertNotNull(traversal.characterInFrameworkText("സുഖം", 0, true))
+    assertNotNull(traversal.characterInFrameworkText("കു", 2, false))
+  }
+
+  @Test
+  fun aCharacterTheAppMovesOverWholeIsLeftToIt() {
+    val traversal = traversal()
+    assertNull(traversal.characterInFrameworkText("ab", 0, true))
+    // A Latin letter and its accent are one character to the app, and stay one here.
+    assertNull(traversal.characterInFrameworkText("e\u0301", 0, true))
+  }
+
+  @Test
+  fun theSelectionKeepsGrowingAcrossAWordBoundary() {
+    val text = "ഞാൻ അവിടെ"
+    val node = editText(text, selection = 0)
+    val selections = mutableListOf<Pair<Int, Int>>()
+    val traversal = copyingTraversal(node, selections)
+    var cursor = 0
+    while (cursor < text.length) {
+      node.setTextSelection(0, cursor)
+      val range = traversal.traverseCharacterInFrameworkText(node, true, true, null)
+      if (range == null) {
+        // The app's own move, which extends the selection the same way SandFly's does.
+        val app = appCharacterMove(text, true, cursor) ?: break
+        node.setTextSelection(0, app[1])
+        selections += 0 to app[1]
+        cursor = app[1]
+        continue
+      }
+      cursor = range[1]
+    }
+    // The selection keeps its start and its end grows at every stop, across the space between the
+    // two words, so it grows rather than being cleared at the word boundary.
+    assertTrue(selections.isNotEmpty())
+    assertTrue(selections.all { (start, _) -> start == 0 })
+    assertTrue(selections.zipWithNext().all { (first, second) -> second.second > first.second })
+    assertEquals(text.length, selections.last().second)
+  }
+
+  @Test
+  fun goingBackOneCharacterShrinksTheSelectionByOneCharacter() {
+    val text = "ഞാൻ"
+    val node = editText(text, selection = 0)
+    val selections = mutableListOf<Pair<Int, Int>>()
+    val traversal = copyingTraversal(node, selections)
+    var cursor = 0
+    repeat(2) {
+      node.setTextSelection(0, cursor)
+      cursor = traversal.traverseCharacterInFrameworkText(node, true, true, null)!![1]
+    }
+    val beforeTheLast = cursor
+    node.setTextSelection(0, cursor)
+    val back = traversal.traverseCharacterInFrameworkText(node, false, true, null)!!
+    // One step back drops only the character that was added last, and keeps the start.
+    assertTrue(back[0] < beforeTheLast)
+    assertEquals(0 to back[0], selections.last())
+  }
+
   /** Walks [text] forward word by word, as a swipe does, and returns what each move went over. */
   private fun wordsForward(text: String): List<String> {
     val words = mutableListOf<String>()

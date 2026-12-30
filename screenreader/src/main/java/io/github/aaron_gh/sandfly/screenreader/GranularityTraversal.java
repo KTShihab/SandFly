@@ -703,9 +703,9 @@ public final class GranularityTraversal {
       return null;
     }
     CharSequence text = getIterableTextForAccessibility(node);
-    if (TextUtils.isEmpty(text)
-        || characterInFrameworkText(text, movingEnd(node, text, forward, selectionMode), forward)
-            == null) {
+    if (!TextUtils.isEmpty(text)
+        && !takesOverCharacterMove(
+            text, movingEnd(node, text, forward, selectionMode), forward, selectionMode)) {
       return null;
     }
     if (!node.refresh()) {
@@ -719,7 +719,10 @@ public final class GranularityTraversal {
     if (current > text.length()) {
       return null;
     }
-    int[] range = characterInFrameworkText(text, current, forward);
+    int[] range =
+        selectionMode
+            ? sandFlyCharacter(text, current, forward)
+            : characterInFrameworkText(text, current, forward);
     if (range == null) {
       return null;
     }
@@ -738,13 +741,33 @@ public final class GranularityTraversal {
   }
 
   /**
+   * Whether the character move from {@code current} is made here rather than by the app. Outside
+   * copying mode it is made here only where the app's own character goes over a different text. In
+   * copying mode the app's move is a selection extension that an app may ignore, and it clears the
+   * selection at a space, so every character of a text with a word the app cannot reach is moved
+   * here.
+   */
+  private boolean takesOverCharacterMove(
+      CharSequence text, int current, boolean forward, boolean selectionMode) {
+    if (selectionMode) {
+      return hasWordTheAppCannotReach(text);
+    }
+    return characterInFrameworkText(text, current, forward) != null;
+  }
+
+  /** The character to move over from {@code current} in {@code text}, whoever moves it. */
+  int[] sandFlyCharacter(CharSequence text, int current, boolean forward) {
+    TextSegmentIterator iterator =
+        GranularityIterator.getIteratorForGranularity(text, CursorGranularity.CHARACTER.value);
+    return forward ? iterator.following(current) : iterator.preceding(current);
+  }
+
+  /**
    * The character to move over from {@code current} in {@code text}, or null when the app's own
    * character goes over the same text.
    */
   int[] characterInFrameworkText(CharSequence text, int current, boolean forward) {
-    TextSegmentIterator iterator =
-        GranularityIterator.getIteratorForGranularity(text, CursorGranularity.CHARACTER.value);
-    int[] range = forward ? iterator.following(current) : iterator.preceding(current);
+    int[] range = sandFlyCharacter(text, current, forward);
     if (range == null) {
       return null;
     }

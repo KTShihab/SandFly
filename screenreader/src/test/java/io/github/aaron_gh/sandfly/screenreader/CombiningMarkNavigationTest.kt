@@ -333,16 +333,6 @@ class CombiningMarkNavigationTest {
     assertNull(traversal().wordInFrameworkText("\u304B\u3099\u304F", 0, true))
   }
 
-  /** The app's own character move, the one the framework makes where SandFly leaves it to it. */
-  private fun appCharacterMove(text: String, forward: Boolean, cursor: Int): IntArray? =
-    FrameworkTextSegments.move(
-      text,
-      AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_CHARACTER,
-      forward,
-      cursor,
-      Locale.getDefault(),
-    )
-
   @Test
   fun aCharacterInsideALetterIsMovedOverHere() {
     val traversal = traversal()
@@ -368,15 +358,9 @@ class CombiningMarkNavigationTest {
     var cursor = 0
     while (cursor < text.length) {
       node.setTextSelection(0, cursor)
-      val range = traversal.traverseCharacterInFrameworkText(node, true, true, null)
-      if (range == null) {
-        // The app's own move, which extends the selection the same way SandFly's does.
-        val app = appCharacterMove(text, true, cursor) ?: break
-        node.setTextSelection(0, app[1])
-        selections += 0 to app[1]
-        cursor = app[1]
-        continue
-      }
+      // Copying mode moves every character of this text itself: an app that clears the selection at
+      // a space, or ignores the selection it is given, would stop the walk there.
+      val range = traversal.traverseCharacterInFrameworkText(node, true, true, null) ?: break
       cursor = range[1]
     }
     // The selection keeps its start and its end grows at every stop, across the space between the

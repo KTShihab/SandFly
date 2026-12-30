@@ -13,7 +13,7 @@ concurrency:
 
 env:
   # SHA-256 of SandFly's signing certificate. Published builds must be signed with it.
-  SANDFLY_CERT_SHA256: bd5fd3c56cabfb69fdbc851aae7ba1e955c9e971caab1a8115c61243d46f576a
+  SANDFLY_CERT_SHA256: d429350024609a78cac11f3621d8879f955fd1a2b4d76aa006c2160a54e31d61
 
 jobs:
   # Each APK, the unit tests and lint run in parallel jobs of their own.

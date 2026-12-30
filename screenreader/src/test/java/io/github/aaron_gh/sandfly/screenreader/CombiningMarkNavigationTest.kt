@@ -373,7 +373,8 @@ class CombiningMarkNavigationTest {
 
   @Test
   fun goingBackOneCharacterShrinksTheSelectionByOneCharacter() {
-    val text = "ഞാൻ"
+    // A word that ends in a vowel sign, so every character move here is SandFly's.
+    val text = "അവിടെ"
     val node = editText(text, selection = 0)
     val selections = mutableListOf<Pair<Int, Int>>()
     val traversal = copyingTraversal(node, selections)

@@ -97,6 +97,21 @@ public class GranularityIteratorCharacterTest {
   }
 
   @Test
+  public void aNuktaStaysWithItsLetter() {
+    // क़ is the Devanagari letter क and the nukta ़ written in it. NFC does not compose them,
+    // because क़ is a composition exclusion, so the nukta is kept with its letter here: one
+    // character, and the vowel sign after it is a character of its own.
+    assertCharacters("\u0915\u093C", Arrays.asList("\u0915\u093C"));
+    assertCharacters("\u0915\u093C\u093F", Arrays.asList("\u0915\u093C", "\u093F"));
+  }
+
+  @Test
+  public void aNuktaOfAnotherScriptStaysWithItsLetterToo() {
+    // য় is the Bengali letter য় and the nukta ়, one character.
+    assertCharacters("\u09AF\u09BC", Arrays.asList("\u09AF\u09BC"));
+  }
+
+  @Test
   public void aLetterOfAnotherScriptKeepsItsWholeCluster() {
     // A Latin letter and the accent after it are one character, as they are for the app: the change
     // is for the Brahmic scripts, whose words end in marks.

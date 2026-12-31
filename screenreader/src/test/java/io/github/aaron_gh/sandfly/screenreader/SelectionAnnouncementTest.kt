@@ -32,10 +32,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * What a copying mode move says in a field. A field answers every selection it is asked for with an
- * event of its own: it says the selection where the selection grew forward, and says nothing where
- * it grew towards the start. So the move towards the start is said here, and the move forward is
- * left to the field.
+ * What a copying mode move says, and where the selection is kept.
+ *
+ * <p>A field answers every selection it is asked for with an event of its own: it says the selection
+ * where the selection grew forward, and says nothing where it grew towards the start, so the move
+ * towards the start is said here. A page refuses a range set in its own text outright, so the
+ * selection of a page is kept here, as a screen reader that selects in a page keeps it, and the copy
+ * comes from it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -65,13 +68,12 @@ class SelectionAnnouncementTest {
       isEnabled = true
       addAction(AccessibilityNodeInfoCompat.ACTION_NEXT_HTML_ELEMENT)
       movementGranularities = AccessibilityNodeInfoCompat.MOVEMENT_GRANULARITY_WORD
-      setTextSelection(this@SelectionAnnouncementTest.text.length, this@SelectionAnnouncementTest.text.length)
+      setTextSelection(
+        this@SelectionAnnouncementTest.text.length,
+        this@SelectionAnnouncementTest.text.length,
+      )
     }
 
-  /**
-   * A traversal in copying mode that applies the selection it asks for to [node] as the app does,
-   * and that keeps what it says in [said].
-   */
   /** Says no phonetic letters, so a test hears only what copying mode says. */
   private class SilentPhoneticLetters : ProcessorPhoneticLetters(null, null) {
     override fun speakPhoneticLetterForTraversedText(
@@ -81,25 +83,42 @@ class SelectionAnnouncementTest {
     ) {}
   }
 
-  private fun traversal(node: AccessibilityNodeInfoCompat, said: MutableList<String>): GranularityTraversal {
+  /** A traversal in copying mode, with what it said and the selection it keeps. */
+  private class Harness(
+    val traversal: GranularityTraversal,
+    val selection: CopySelection,
+    val said: MutableList<String>,
+  )
+
+  /**
+   * A traversal in copying mode over [node]. [takesTheRange] is whether the app takes a selection
+   * set in its own text: a page does not, and leaves its selection where it was.
+   */
+  private fun harness(node: AccessibilityNodeInfoCompat, takesTheRange: Boolean): Harness {
     val selection = CopySelection().apply { start() }
-    return GranularityTraversal(SilentPhoneticLetters(), selection, /* context= */ null).apply {
-      setChangeSink { selected, deselected -> said += "$selected$deselected" }
-      setPipelineFeedbackReturner { feedback ->
-        for (part in feedback.failovers()) {
-          val action = part.nodeAction() ?: continue
-          if (action.actionId() != AccessibilityNodeInfoCompat.ACTION_SET_SELECTION) {
-            continue
+    val said = mutableListOf<String>()
+    val traversal =
+      GranularityTraversal(SilentPhoneticLetters(), selection, /* context= */ null).apply {
+        setChangeSink { selected, deselected -> said += "$selected$deselected" }
+        setPipelineFeedbackReturner { feedback ->
+          for (part in feedback.failovers()) {
+            val action = part.nodeAction() ?: continue
+            if (action.actionId() != AccessibilityNodeInfoCompat.ACTION_SET_SELECTION) {
+              continue
+            }
+            if (!takesTheRange) {
+              continue
+            }
+            val args = action.args()!!
+            node.setTextSelection(
+              args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_START_INT),
+              args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_END_INT),
+            )
           }
-          val args = action.args()!!
-          node.setTextSelection(
-            args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_START_INT),
-            args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_END_INT),
-          )
+          takesTheRange
         }
-        true
       }
-    }
+    return Harness(traversal, selection, said)
   }
 
   /** Waits out the delay a change is kept for, so what was kept is said. */
@@ -110,58 +129,59 @@ class SelectionAnnouncementTest {
   @Test
   fun aSelectionGrownTowardsTheStartInAFieldIsSaidHere() {
     val node = editText(text.length)
-    val said = mutableListOf<String>()
-    val traversal = traversal(node, said)
+    val harness = harness(node, takesTheRange = true)
     // The field answers this move with an event of its own that says nothing, so it must not take
     // the change away.
-    traversal.traverseCharacterInFrameworkText(node, false, true, null)
-    traversal.cancelSelectionAnnouncement(node)
+    harness.traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    harness.traversal.cancelSelectionAnnouncement(node)
     waitOutTheDelay()
-    assertEquals(listOf(text.substring(text.length - 1)), said)
+    assertEquals(listOf(text.substring(text.length - 1)), harness.said)
   }
 
   @Test
   fun aSelectionGrownForwardInAFieldIsLeftToTheField() {
     val node = editText(0)
-    val said = mutableListOf<String>()
-    val traversal = traversal(node, said)
+    val harness = harness(node, takesTheRange = true)
     // The field says this selection itself, so nothing is said here.
-    traversal.traverseCharacterInFrameworkText(node, true, true, null)
-    traversal.cancelSelectionAnnouncement(node)
+    harness.traversal.traverseCharacterInFrameworkText(node, true, true, null)
+    harness.traversal.cancelSelectionAnnouncement(node)
     waitOutTheDelay()
-    assertTrue(said.isEmpty())
+    assertTrue(harness.said.isEmpty())
   }
 
   @Test
-  fun aMoveTheAppMadeItselfInAPageIsSaidHere() {
+  fun aSelectionTheAppTakesInItsOwnTextIsLeftToTheApp() {
     val node = appText()
-    val said = mutableListOf<String>()
-    val traversal = traversal(node, said)
-    // The page moved its own selection towards the start, and says nothing for that.
-    node.setTextSelection(text.length - 1, text.length)
-    traversal.announceAppMove(node, text.length, text.length)
+    val harness = harness(node, takesTheRange = true)
+    harness.traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    harness.traversal.cancelSelectionAnnouncement(node)
     waitOutTheDelay()
-    assertEquals(listOf(text.substring(text.length - 1)), said)
+    assertTrue(harness.said.isEmpty())
   }
 
   @Test
-  fun aSelectionInTextTheAppMovesThroughIsLeftToTheApp() {
+  fun aPageThatRefusesTheRangeHasItsSelectionKeptHere() {
     val node = appText()
-    val said = mutableListOf<String>()
-    val traversal = traversal(node, said)
-    traversal.traverseCharacterInFrameworkText(node, false, true, null)
-    traversal.cancelSelectionAnnouncement(node)
-    waitOutTheDelay()
-    assertTrue(said.isEmpty())
+    val harness = harness(node, takesTheRange = false)
+    // The page takes nothing, so the first stop is kept and said here, and the copy comes from it.
+    harness.traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    assertEquals(listOf(text.substring(text.length - 1)), harness.said)
+    assertTrue(harness.selection.hasContent())
+    // The next stop carries on from where that one ended, and says the character before it.
+    harness.traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    assertEquals(2, harness.said.size)
+    assertEquals(text.substring(text.length - 2, text.length - 1), harness.said[1])
+    assertEquals(text.substring(text.length - 2), harness.selection.allText().toString())
   }
 
   @Test
-  fun aSelectionInTextTheAppMovesThroughIsSaidHereWhenTheAppSaysNothing() {
+  fun aPageThatRefusesTheRangeMovesForwardFromItsStart() {
     val node = appText()
-    val said = mutableListOf<String>()
-    val traversal = traversal(node, said)
-    traversal.traverseCharacterInFrameworkText(node, false, true, null)
-    waitOutTheDelay()
-    assertEquals(listOf(text.substring(text.length - 1)), said)
+    node.setTextSelection(0, 0)
+    val harness = harness(node, takesTheRange = false)
+    harness.traversal.traverseCharacterInFrameworkText(node, true, true, null)
+    harness.traversal.traverseCharacterInFrameworkText(node, true, true, null)
+    assertEquals(listOf(text.substring(0, 1), text.substring(1, 2)), harness.said)
+    assertEquals(text.substring(0, 2), harness.selection.allText().toString())
   }
 }

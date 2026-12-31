@@ -651,7 +651,6 @@ public class ProcessorPhoneticLetters implements AccessibilityEventListener {
             .setSenderName(TAG));
   }
 
-  /** Removes the phonetic letter timeout and completion action. */
   /**
    * Told that the app's next text selection event is the echo of a cursor move made here. A field
    * answers a cursor move with a selection event of its own, and that event would otherwise cancel

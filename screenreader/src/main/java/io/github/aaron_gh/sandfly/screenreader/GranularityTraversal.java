@@ -823,17 +823,6 @@ public final class GranularityTraversal {
     return range;
   }
 
-  /**
-   * Whether the character move from {@code current} is made here rather than by the app. Outside
-   * copying mode it is made here only where the app's own character goes over a different text. In
-   * copying mode the app's move is a selection extension that an app may ignore, and it clears the
-   * selection at a space, so every character of a text with a word the app cannot reach is moved
-   * here.
-   */
-  /**
-   * Whether a text the app moves through itself, in a web page or a plain view, has a character the
-   * app cannot reach, which is the only reason to take its character moves over.
-   */
   /** Why the last character move was left to the app, or an empty string when it was made here. */
   String characterMoveDeclined() {
     String declined = characterMoveDeclined;
@@ -845,6 +834,7 @@ public final class GranularityTraversal {
     return appMovesThroughText(node);
   }
 
+  /** Whether the app moves through the text of {@code node} itself, as a page or a plain view. */
   private boolean appMovesThroughText(AccessibilityNodeInfoCompat node) {
     return node.getMovementGranularities() != 0
         && !TextUtils.isEmpty(AccessibilityNodeInfoUtils.getText(node))
@@ -908,6 +898,13 @@ public final class GranularityTraversal {
     return !TextUtils.isEmpty(text) && textHasCharacterTheAppCannotReach(text);
   }
 
+  /**
+   * Whether the character move from {@code current} is made here rather than by the app. Outside
+   * copying mode it is made here only where the app's own character goes over a different text. In
+   * copying mode the app's move is a selection extension that an app may ignore, and it clears the
+   * selection at a space, so every character of a text with a word the app cannot reach is moved
+   * here.
+   */
   private boolean takesOverCharacterMove(
       CharSequence text, int current, boolean forward, boolean selectionMode) {
     if (textHasCharacterTheAppCannotReach(text)) {

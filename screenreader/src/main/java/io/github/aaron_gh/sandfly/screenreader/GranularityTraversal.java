@@ -851,6 +851,23 @@ public final class GranularityTraversal {
         && TextUtils.isEmpty(getIterableTextForAccessibility(node));
   }
 
+  /** The text last asked about, and whether it has a character the app cannot reach. */
+  private @Nullable String characterReachText;
+
+  private boolean characterReachFound;
+
+  /** Whether {@code text} has a character the app cannot reach, worked out once for one text. */
+  private boolean textHasCharacterTheAppCannotReach(CharSequence text) {
+    String string = text.toString();
+    if (string.equals(characterReachText)) {
+      return characterReachFound;
+    }
+    boolean found = hasCharacterTheAppCannotReach(string);
+    characterReachText = string;
+    characterReachFound = found;
+    return found;
+  }
+
   /**
    * Whether a character move in text the app moves through is made here. The app moves that text by
    * cluster, so a mark is never a stop of its own. The move is made here only for text with such a
@@ -888,12 +905,12 @@ public final class GranularityTraversal {
       }
     }
     CharSequence text = AccessibilityNodeInfoUtils.getText(node);
-    return !TextUtils.isEmpty(text) && hasCharacterTheAppCannotReach(text);
+    return !TextUtils.isEmpty(text) && textHasCharacterTheAppCannotReach(text);
   }
 
   private boolean takesOverCharacterMove(
       CharSequence text, int current, boolean forward, boolean selectionMode) {
-    if (hasCharacterTheAppCannotReach(text)) {
+    if (textHasCharacterTheAppCannotReach(text)) {
       // The app's own character need not be the framework's. A Compose field in BlindGram moved
       // over four characters at a time, at positions where the framework's rule agrees with
       // SandFly's and would leave the move to it. Where the text has a character the app cannot
@@ -914,6 +931,9 @@ public final class GranularityTraversal {
    */
   static boolean hasCharacterTheAppCannotReach(CharSequence text) {
     String string = text.toString();
+    if (!hasBrahmicLetterWithMarkAfterIt(string)) {
+      return false;
+    }
     BreakIterator clusters = BreakIterator.getCharacterInstance(Locale.getDefault());
     clusters.setText(string);
     int start = clusters.first();
@@ -929,8 +949,28 @@ public final class GranularityTraversal {
     return false;
   }
 
+  /**
+   * Whether {@code text} has a letter of one of the scripts this change is for with a mark after
+   * it. One code point pass with no normalising, so a text of a script that writes no marks, such
+   * as English, is answered without the cluster walk above.
+   */
+  private static boolean hasBrahmicLetterWithMarkAfterIt(String text) {
+    for (int i = 0; i < text.length(); ) {
+      int codePoint = text.codePointAt(i);
+      int next = i + Character.charCount(codePoint);
+      if (next < text.length() && CharacterSegments.isBrahmicLetter(codePoint)) {
+        int type = Character.getType(text.codePointAt(next));
+        if (type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK) {
+          return true;
+        }
+      }
+      i = next;
+    }
+    return false;
+  }
+
   /** The character to move over from {@code current} in {@code text}, whoever moves it. */
-  int[] sandFlyCharacter(CharSequence text, int current, boolean forward) {
+  int @Nullable [] sandFlyCharacter(CharSequence text, int current, boolean forward) {
     TextSegmentIterator iterator =
         GranularityIterator.getIteratorForGranularity(text, CursorGranularity.CHARACTER.value);
     return forward ? iterator.following(current) : iterator.preceding(current);
@@ -940,7 +980,7 @@ public final class GranularityTraversal {
    * The character to move over from {@code current} in {@code text}, or null when the app's own
    * character goes over the same text.
    */
-  int[] characterInFrameworkText(CharSequence text, int current, boolean forward) {
+  int @Nullable [] characterInFrameworkText(CharSequence text, int current, boolean forward) {
     int[] range = sandFlyCharacter(text, current, forward);
     if (range == null) {
       return null;

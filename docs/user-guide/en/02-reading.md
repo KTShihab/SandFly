@@ -102,6 +102,8 @@ In a text field that is being edited, these reading controls move the cursor, an
 
 SandFly also moves through text that an app draws itself and doesn't let screen readers move through, such as messages in Telegram. In that text, a line ends at a line break.
 
+In Malayalam, and in the other Indic languages that write a vowel sign, a virama or an anusvara after a letter, **Characters** stops on each of those marks as well as on the letter, so you can move to a vowel sign or an anusvara on its own and select it. **Words** still moves over the whole word, marks and all, and a word that ends in one is a word. This holds in a text field you are editing, in the text of an app, and on web pages. A language that writes no such marks is not changed.
+
 #### Move by kind of item {#reading-kinds}
 
 These reading controls move to the next or previous item of one kind. Swipe down for the next one and swipe up for the previous one.

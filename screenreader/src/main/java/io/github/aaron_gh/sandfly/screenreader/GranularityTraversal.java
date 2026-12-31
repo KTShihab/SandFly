@@ -33,6 +33,7 @@ import io.github.aaron_gh.sandfly.utils.PackageManagerUtils;
 import io.github.aaron_gh.sandfly.utils.Performance.EventId;
 import io.github.aaron_gh.sandfly.utils.Role;
 import io.github.aaron_gh.sandfly.utils.WebInterfaceUtils;
+import io.github.aaron_gh.sandfly.utils.input.CharacterSegments;
 import io.github.aaron_gh.sandfly.utils.input.CursorGranularity;
 import io.github.aaron_gh.sandfly.utils.input.GranularityIterator;
 import io.github.aaron_gh.sandfly.utils.input.GranularityIterator.TextSegmentIterator;
@@ -749,10 +750,40 @@ public final class GranularityTraversal {
    */
   private boolean takesOverCharacterMove(
       CharSequence text, int current, boolean forward, boolean selectionMode) {
+    if (hasCharacterTheAppCannotReach(text)) {
+      // The app's own character need not be the framework's. A Compose field in BlindGram moved
+      // over four characters at a time, at positions where the framework's rule agrees with
+      // SandFly's and would leave the move to it. Where the text has a character the app cannot
+      // reach, every character move here is SandFly's, so its cursor stays the only one.
+      LogUtils.v(TAG, "Character move made here: the text has a mark the app cannot reach");
+      return true;
+    }
     if (selectionMode) {
       return hasWordTheAppCannotReach(text);
     }
     return characterInFrameworkText(text, current, forward) != null;
+  }
+
+  /**
+   * Whether {@code text} has a character the app's own character rule cannot reach: a letter of a
+   * Brahmic script and a mark after it, which the app moves over as one cluster. A text with no
+   * such character, such as English, has none of them.
+   */
+  static boolean hasCharacterTheAppCannotReach(CharSequence text) {
+    String string = text.toString();
+    BreakIterator clusters = BreakIterator.getCharacterInstance(Locale.getDefault());
+    clusters.setText(string);
+    int start = clusters.first();
+    int end = clusters.following(start);
+    while (end != BreakIterator.DONE) {
+      int sandFlyEnd = CharacterSegments.end(string, clusters, start);
+      if (sandFlyEnd != BreakIterator.DONE && sandFlyEnd < end) {
+        return true;
+      }
+      start = end;
+      end = clusters.following(start);
+    }
+    return false;
   }
 
   /** The character to move over from {@code current} in {@code text}, whoever moves it. */

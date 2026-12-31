@@ -350,6 +350,27 @@ class CombiningMarkNavigationTest {
   }
 
   @Test
+  fun aCharacterMoveOverATextWithAMarkIsMadeHereEvenWhereTheFrameworkAgrees() {
+    // At the first letter the app's own move and SandFly's go over the same one character, so the
+    // framework's rule alone would leave the move to the app. The text still has a mark the app
+    // cannot reach, and a field that moves over a whole cluster or more at a time would go past
+    // it, so the move is made here.
+    val text = "ക കു"
+    assertNull(traversal().characterInFrameworkText(text, 0, true))
+    assertTrue(GranularityTraversal.hasCharacterTheAppCannotReach(text))
+    val node = editText(text, selection = 0)
+    assertNotNull(traversal().traverseCharacterInFrameworkText(node, true, false, null))
+  }
+
+  @Test
+  fun aCharacterMoveOverALatinTextIsLeftToTheApp() {
+    assertFalse(GranularityTraversal.hasCharacterTheAppCannotReach("one two"))
+    assertNull(
+      traversal().traverseCharacterInFrameworkText(editText("one two", selection = 0), true, false, null)
+    )
+  }
+
+  @Test
   fun theSelectionKeepsGrowingAcrossAWordBoundary() {
     val text = "ഞാൻ അവിടെ"
     val node = editText(text, selection = 0)

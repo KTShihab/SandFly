@@ -721,7 +721,7 @@ public final class GranularityTraversal {
       return null;
     }
     int[] range =
-        selectionMode
+        selectionMode || hasCharacterTheAppCannotReach(text)
             ? sandFlyCharacter(text, current, forward)
             : characterInFrameworkText(text, current, forward);
     if (range == null) {

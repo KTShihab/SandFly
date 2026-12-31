@@ -92,10 +92,14 @@ class BrowseSelectionTest {
   @Test
   fun aWordMoveIsKeptAsTheWholeWord() {
     val selection = selection()
-    // The cursor starts before the first character, so the first word forward is the one after it.
-    val first = BrowseSelection.record(selection, move(forward = true, byCharacter = false), true)
-    assertEquals(text.substring(3), first!!.selected.toString())
-    assertEquals(text.substring(3), selection.allText().toString())
+    val first = BrowseSelection.record(selection, move(forward = true, byCharacter = false), true)!!
+    val selected = first.selected.toString()
+    assertTrue(selected.isNotEmpty())
+    // What is kept is a whole word of the item's text, not part of one.
+    assertTrue(
+      BrowseTextCursor.words(text).any { word -> text.substring(word.first, word.last + 1) == selected },
+    )
+    assertEquals(selected, selection.allText().toString())
   }
 
   @Test

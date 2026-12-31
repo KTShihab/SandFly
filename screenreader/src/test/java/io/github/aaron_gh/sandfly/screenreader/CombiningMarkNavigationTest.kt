@@ -378,6 +378,25 @@ class CombiningMarkNavigationTest {
   }
 
   @Test
+  fun aCharacterMoveOverWebTextWithAMarkIsMadeHere() {
+    val node = webText("ക കു")
+    assertNotNull(
+      copyingTraversal(node, mutableListOf())
+        .traverseCharacterInFrameworkText(node, true, false, null)
+    )
+  }
+
+  @Test
+  fun webTextWhoseCursorWasNotTakenIsLeftToTheWebView() {
+    val node = webText("ക കു")
+    val traversal = copyingTraversal(node, mutableListOf())
+    assertNotNull(traversal.traverseCharacterInFrameworkText(node, true, false, null))
+    // The web view put its cursor somewhere else than it was asked to, so its text is its own.
+    node.setTextSelection(2, 2)
+    assertNull(traversal.traverseCharacterInFrameworkText(node, true, false, null))
+  }
+
+  @Test
   fun theSelectionKeepsGrowingAcrossAWordBoundary() {
     val text = "ഞാൻ അവിടെ"
     val node = editText(text, selection = 0)

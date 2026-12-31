@@ -138,7 +138,8 @@ public class TextEventFilter {
    * event reports before the app made it.
    */
   public interface SpokenMoveFilter {
-    boolean isSpokenFirst(AccessibilityEvent event);
+    boolean isSpokenFirst(
+        AccessibilityEvent event, @Nullable TextEventInterpretation textEventInterpreted);
   }
 
   private @Nullable SpokenMoveFilter spokenMoveFilter;
@@ -273,7 +274,7 @@ public class TextEventFilter {
             && (event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
                 || event.getEventType()
                     == AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY)
-            && spokenMoveFilter.isSpokenFirst(event);
+            && spokenMoveFilter.isSpokenFirst(event, textEventInterpreted);
 
     switch (eventType) {
       case AccessibilityEvent.TYPE_VIEW_FOCUSED -> {

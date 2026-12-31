@@ -46,6 +46,7 @@ import io.github.aaron_gh.sandfly.utils.Role;
 import io.github.aaron_gh.sandfly.utils.SharedPreferencesUtils;
 import io.github.aaron_gh.sandfly.utils.WebInterfaceUtils;
 import io.github.aaron_gh.sandfly.utils.input.CursorGranularity;
+import io.github.aaron_gh.sandfly.utils.input.TextEventInterpretation;
 import io.github.aaron_gh.sandfly.utils.output.CopySelection;
 import io.github.aaron_gh.sandfly.utils.traversal.ReorderedChildrenIterator;
 import io.github.aaron_gh.sandfly.utils.traversal.TraversalStrategy.SearchDirection;
@@ -163,15 +164,35 @@ public class CursorGranularityManager {
   }
 
   /** Tells whether an app's text selection or traversal event reports a move already spoken. */
-  public boolean isSpokenFirst(AccessibilityEvent event) {
+  public boolean isSpokenFirst(
+      AccessibilityEvent event, @Nullable TextEventInterpretation textEventInterpreted) {
     if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
       AccessibilityNodeInfoCompat source = AccessibilityEventUtils.sourceCompat(event);
-      if (source != null) {
+      if (source != null && saysSelection(textEventInterpreted)) {
         // The app says the selection itself, so what was kept to be said here is dropped.
         granularityTraversal.cancelSelectionAnnouncement(source);
       }
     }
     return frameworkTextMoves.isSpokenFirst(event);
+  }
+
+  /**
+   * Whether an app's own selection event carries the selection, so that the app says the move in it.
+   *
+   * <p>An event that carries no selection, such as a plain cursor move, says a different move from
+   * the one kept here, and an event with nothing read from it says nothing at all.
+   */
+  static boolean saysSelection(@Nullable TextEventInterpretation interpretation) {
+    if (interpretation == null) {
+      return false;
+    }
+    return switch (interpretation.getEvent()) {
+      case TextEventInterpretation.SELECTION_MOVE_CURSOR_WITH_SELECTION,
+              TextEventInterpretation.SELECTION_TEXT_TRAVERSAL,
+              TextEventInterpretation.SELECTION_MOVE_CURSOR_SELECTION_CLEARED ->
+          true;
+      default -> false;
+    };
   }
 
   public void setPipelineFeedbackReturner(Pipeline.FeedbackReturner pipeline) {
@@ -829,7 +850,7 @@ public class CursorGranularityManager {
             currentNode,
             count,
             (spoken == null)
-                ? (declined.isEmpty() ? "the app" : "the app, " + declined)
+                ? (declined.isEmpty() ? "the app" : "the app, since SandFly " + declined)
                 : "the app, said first by SandFly",
             moved);
         if (moved) {

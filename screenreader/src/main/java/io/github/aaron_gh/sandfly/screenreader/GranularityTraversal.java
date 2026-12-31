@@ -759,7 +759,7 @@ public final class GranularityTraversal {
     if (!(editing || appText || AccessibilityNodeInfoUtils.isNonEditableSelectableText(node))
         || node.isPassword()
         || node.isShowingHintText()) {
-      characterMoveDeclined = "not a text SandFly moves through";
+      characterMoveDeclined = "does not move through this text";
       return null;
     }
     if (selectionMode && appText && refusesRangeInItsText(node)) {
@@ -768,7 +768,7 @@ public final class GranularityTraversal {
       return moveOwnSelection(node, forward, CursorGranularity.CHARACTER.value);
     }
     if (appText && !takesOverAppCharacterMove(node, selectionMode)) {
-      characterMoveDeclined = "the app's own text moves itself";
+      characterMoveDeclined = "leaves this text to the app";
       return null;
     }
     // A text the app moves through gives that text as its own text, not as its description.
@@ -779,11 +779,11 @@ public final class GranularityTraversal {
     if (!TextUtils.isEmpty(text)
         && !takesOverCharacterMove(
             text, movingEnd(node, text, forward, selectionMode), forward, selectionMode)) {
-      characterMoveDeclined = "the app's own character goes over the same text";
+      characterMoveDeclined = "found the app's own character goes over the same text";
       return null;
     }
     if (!node.refresh()) {
-      characterMoveDeclined = "the text could not be read again";
+      characterMoveDeclined = "could not read the text again";
       return null;
     }
     text =
@@ -795,7 +795,7 @@ public final class GranularityTraversal {
     }
     int current = movingEnd(node, text, forward, selectionMode);
     if (current > text.length()) {
-      characterMoveDeclined = "the position " + current + " is past the text of " + text.length();
+      characterMoveDeclined = "found the position " + current + " past the text of " + text.length();
       return null;
     }
     int[] range =
@@ -803,7 +803,7 @@ public final class GranularityTraversal {
             ? sandFlyCharacter(text, current, forward)
             : characterInFrameworkText(text, current, forward);
     if (range == null) {
-      characterMoveDeclined = "there is no character at " + current;
+      characterMoveDeclined = "had no character at " + current;
       return null;
     }
     int cursor = forward ? range[1] : range[0];

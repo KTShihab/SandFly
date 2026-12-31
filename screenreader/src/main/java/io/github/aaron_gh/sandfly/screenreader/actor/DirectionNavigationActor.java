@@ -69,6 +69,7 @@ import io.github.aaron_gh.sandfly.utils.Performance.EventId;
 import io.github.aaron_gh.sandfly.utils.WebInterfaceUtils;
 import io.github.aaron_gh.sandfly.utils.WindowUtils;
 import io.github.aaron_gh.sandfly.utils.input.CursorGranularity;
+import io.github.aaron_gh.sandfly.utils.input.TextEventInterpretation;
 import io.github.aaron_gh.sandfly.utils.monitor.InputModeTracker;
 import io.github.aaron_gh.sandfly.utils.monitor.InputModeTracker.InputMode;
 import io.github.aaron_gh.sandfly.utils.output.FeedbackItem;
@@ -239,8 +240,9 @@ public class DirectionNavigationActor implements UserInputEventListener {
   }
 
   /** Tells whether an app's text selection or traversal event reports a move already spoken. */
-  public boolean isTextMoveSpokenFirst(AccessibilityEvent event) {
-    return cursorGranularityManager.isSpokenFirst(event);
+  public boolean isTextMoveSpokenFirst(
+      AccessibilityEvent event, @Nullable TextEventInterpretation textEventInterpreted) {
+    return cursorGranularityManager.isSpokenFirst(event, textEventInterpreted);
   }
 
   public void setActorState(ActorState actorState) {

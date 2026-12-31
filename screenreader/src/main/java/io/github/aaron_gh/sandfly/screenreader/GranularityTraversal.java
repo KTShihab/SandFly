@@ -719,7 +719,11 @@ public final class GranularityTraversal {
     if (webText && !takesOverWebCharacterMove(node)) {
       return null;
     }
-    CharSequence text = getIterableTextForAccessibility(node);
+    // A web text node gives the text it moves through as its own text, not as its description.
+    CharSequence text =
+        webText
+            ? AccessibilityNodeInfoUtils.getText(node)
+            : getIterableTextForAccessibility(node);
     if (!TextUtils.isEmpty(text)
         && !takesOverCharacterMove(
             text, movingEnd(node, text, forward, selectionMode), forward, selectionMode)) {
@@ -728,7 +732,10 @@ public final class GranularityTraversal {
     if (!node.refresh()) {
       return null;
     }
-    text = getIterableTextForAccessibility(node);
+    text =
+        webText
+            ? AccessibilityNodeInfoUtils.getText(node)
+            : getIterableTextForAccessibility(node);
     if (TextUtils.isEmpty(text)) {
       return null;
     }

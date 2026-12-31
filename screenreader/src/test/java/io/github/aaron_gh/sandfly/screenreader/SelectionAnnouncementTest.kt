@@ -122,6 +122,18 @@ class SelectionAnnouncementTest {
   }
 
   @Test
+  fun aMoveTheAppMadeItselfInAPageIsSaidHere() {
+    val node = appText()
+    val said = mutableListOf<String>()
+    val traversal = traversal(node, said)
+    // The page moved its own selection towards the start, and says nothing for that.
+    node.setTextSelection(text.length - 1, text.length)
+    traversal.announceAppMove(node, text.length, text.length)
+    waitOutTheDelay()
+    assertEquals(listOf(text.substring(text.length - 1)), said)
+  }
+
+  @Test
   fun aSelectionInTextTheAppMovesThroughIsLeftToTheApp() {
     val node = appText()
     val said = mutableListOf<String>()

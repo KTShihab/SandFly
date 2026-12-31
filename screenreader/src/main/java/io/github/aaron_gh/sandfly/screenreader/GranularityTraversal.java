@@ -93,10 +93,10 @@ public final class GranularityTraversal {
    * Web text whose character moves were asked for here, and whose cursor the web view then put
    * somewhere else, which is left to it from then on: the worst case is the move it made before.
    */
-  private final Set<AccessibilityNodeInfoCompat> webTextsLeftToTheApp = new HashSet<>();
+  private final Set<AccessibilityNodeInfoCompat> textsLeftToTheApp = new HashSet<>();
 
   /** The cursor last asked for in a web text, until the next move shows whether it was taken. */
-  private final Map<AccessibilityNodeInfoCompat, int[]> webCursorsAsked =
+  private final Map<AccessibilityNodeInfoCompat, int[]> cursorsAskedInAppText =
       new ConcurrentHashMap<>();
 
   /**
@@ -141,8 +141,8 @@ public final class GranularityTraversal {
   void clearAllCursors() {
     cache.clear();
     webTexts.clear();
-    webTextsLeftToTheApp.clear();
-    webCursorsAsked.clear();
+    textsLeftToTheApp.clear();
+    cursorsAskedInAppText.clear();
     selectionAnchors.clear();
     sentences = null;
   }
@@ -710,18 +710,21 @@ public final class GranularityTraversal {
   public int @Nullable [] traverseCharacterInFrameworkText(
       AccessibilityNodeInfoCompat node, boolean forward, boolean selectionMode, EventId eventId) {
     boolean editing = Role.getRole(node) == Role.ROLE_EDIT_TEXT && node.isFocused();
-    boolean webText = !editing && WebInterfaceUtils.isWebContainer(node) && !node.isEditable();
-    if (!(editing || webText || AccessibilityNodeInfoUtils.isNonEditableSelectableText(node))
+    boolean appText =
+        !editing
+            && !node.isEditable()
+            && (WebInterfaceUtils.isWebContainer(node) || appMovesThroughText(node));
+    if (!(editing || appText || AccessibilityNodeInfoUtils.isNonEditableSelectableText(node))
         || node.isPassword()
         || node.isShowingHintText()) {
       return null;
     }
-    if (webText && !takesOverWebCharacterMove(node)) {
+    if (appText && !takesOverAppCharacterMove(node)) {
       return null;
     }
-    // A web text node gives the text it moves through as its own text, not as its description.
+    // A text the app moves through gives that text as its own text, not as its description.
     CharSequence text =
-        webText
+        appText
             ? AccessibilityNodeInfoUtils.getText(node)
             : getIterableTextForAccessibility(node);
     if (!TextUtils.isEmpty(text)
@@ -733,7 +736,7 @@ public final class GranularityTraversal {
       return null;
     }
     text =
-        webText
+        appText
             ? AccessibilityNodeInfoUtils.getText(node)
             : getIterableTextForAccessibility(node);
     if (TextUtils.isEmpty(text)) {
@@ -751,8 +754,8 @@ public final class GranularityTraversal {
       return null;
     }
     int cursor = forward ? range[1] : range[0];
-    if (webText) {
-      webCursorsAsked.put(node, new int[] {range[0], range[1]});
+    if (appText) {
+      cursorsAskedInAppText.put(node, new int[] {range[0], range[1]});
     }
     moveCursorInFrameworkText(
         node,
@@ -775,24 +778,34 @@ public final class GranularityTraversal {
    * here.
    */
   /**
-   * Whether a character move in web text is made here. A web view moves its own text by cluster, so
-   * a mark is never a stop of its own. The move is made here only for text with such a character,
-   * and only until the web view shows that it did not take a cursor set here: from then on its text
-   * is left to it, so the worst case is the move it made before.
+   * Whether a text the app moves through itself, in a web page or a plain view, has a character the
+   * app cannot reach, which is the only reason to take its character moves over.
    */
-  private boolean takesOverWebCharacterMove(AccessibilityNodeInfoCompat node) {
-    if (webTextsLeftToTheApp.contains(node)) {
+  private boolean appMovesThroughText(AccessibilityNodeInfoCompat node) {
+    return node.getMovementGranularities() != 0
+        && !TextUtils.isEmpty(AccessibilityNodeInfoUtils.getText(node))
+        && TextUtils.isEmpty(getIterableTextForAccessibility(node));
+  }
+
+  /**
+   * Whether a character move in text the app moves through is made here. The app moves that text by
+   * cluster, so a mark is never a stop of its own. The move is made here only for text with such a
+   * character, and only until the app shows that it did not take a cursor set here: from then on
+   * its text is left to it, so the worst case is the move it made before.
+   */
+  private boolean takesOverAppCharacterMove(AccessibilityNodeInfoCompat node) {
+    if (textsLeftToTheApp.contains(node)) {
       return false;
     }
-    int[] asked = webCursorsAsked.get(node);
+    int[] asked = cursorsAskedInAppText.get(node);
     if (asked != null) {
       int start = node.getTextSelectionStart();
       int end = node.getTextSelectionEnd();
       boolean taken = start == end && (end == asked[0] || end == asked[1]);
       if (!taken) {
-        webTextsLeftToTheApp.add(node);
-        webCursorsAsked.remove(node);
-        LogUtils.i(TAG, "The web view did not take the cursor set here, so its text is left to it");
+        textsLeftToTheApp.add(node);
+        cursorsAskedInAppText.remove(node);
+        LogUtils.i(TAG, "The app did not take the cursor set here, so its text is left to it");
         return false;
       }
     }

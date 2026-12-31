@@ -125,6 +125,9 @@ public final class GranularityTraversal {
   /** Where a copying mode change is said, for tests; null says it through the pipeline. */
   @Nullable private ChangeSink changeSink;
 
+  /** Why the last character move was left to the app, for the move note; null when it was made here. */
+  @Nullable private String characterMoveDeclined;
+
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final Context context;
 
@@ -747,6 +750,7 @@ public final class GranularityTraversal {
    */
   public int @Nullable [] traverseCharacterInFrameworkText(
       AccessibilityNodeInfoCompat node, boolean forward, boolean selectionMode, EventId eventId) {
+    characterMoveDeclined = null;
     boolean editing = Role.getRole(node) == Role.ROLE_EDIT_TEXT && node.isFocused();
     boolean appText =
         !editing
@@ -755,6 +759,7 @@ public final class GranularityTraversal {
     if (!(editing || appText || AccessibilityNodeInfoUtils.isNonEditableSelectableText(node))
         || node.isPassword()
         || node.isShowingHintText()) {
+      characterMoveDeclined = "not a text SandFly moves through";
       return null;
     }
     if (selectionMode && appText && refusesRangeInItsText(node)) {
@@ -763,6 +768,7 @@ public final class GranularityTraversal {
       return moveOwnSelection(node, forward, CursorGranularity.CHARACTER.value);
     }
     if (appText && !takesOverAppCharacterMove(node, selectionMode)) {
+      characterMoveDeclined = "the app's own text moves itself";
       return null;
     }
     // A text the app moves through gives that text as its own text, not as its description.
@@ -773,9 +779,11 @@ public final class GranularityTraversal {
     if (!TextUtils.isEmpty(text)
         && !takesOverCharacterMove(
             text, movingEnd(node, text, forward, selectionMode), forward, selectionMode)) {
+      characterMoveDeclined = "the app's own character goes over the same text";
       return null;
     }
     if (!node.refresh()) {
+      characterMoveDeclined = "the text could not be read again";
       return null;
     }
     text =
@@ -787,6 +795,7 @@ public final class GranularityTraversal {
     }
     int current = movingEnd(node, text, forward, selectionMode);
     if (current > text.length()) {
+      characterMoveDeclined = "the position " + current + " is past the text of " + text.length();
       return null;
     }
     int[] range =
@@ -794,6 +803,7 @@ public final class GranularityTraversal {
             ? sandFlyCharacter(text, current, forward)
             : characterInFrameworkText(text, current, forward);
     if (range == null) {
+      characterMoveDeclined = "there is no character at " + current;
       return null;
     }
     int cursor = forward ? range[1] : range[0];
@@ -824,6 +834,12 @@ public final class GranularityTraversal {
    * Whether a text the app moves through itself, in a web page or a plain view, has a character the
    * app cannot reach, which is the only reason to take its character moves over.
    */
+  /** Why the last character move was left to the app, or an empty string when it was made here. */
+  String characterMoveDeclined() {
+    String declined = characterMoveDeclined;
+    return declined == null ? "" : declined;
+  }
+
   /** Whether {@code node} is text the app moves through itself, in a web page or a plain view. */
   boolean movesThroughTextItself(AccessibilityNodeInfoCompat node) {
     return appMovesThroughText(node);

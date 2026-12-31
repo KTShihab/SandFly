@@ -1131,6 +1131,8 @@ public final class GranularityTraversal {
         || previousEnd < 0
         || previousStart > text.length()
         || previousEnd > text.length()) {
+      // No selection to grow from yet: the move itself is what was selected.
+      announceAfterDelay(node, text.subSequence(start, end), "");
       return;
     }
     int oldStart = Math.min(previousStart, previousEnd);
@@ -1147,6 +1149,15 @@ public final class GranularityTraversal {
     } else if (oldStart < start) {
       deselected = CompositorUtils.joinCharSequences(text.subSequence(oldStart, start), deselected);
     }
+    if (TextUtils.isEmpty(selected) && TextUtils.isEmpty(deselected)) {
+      return;
+    }
+    announceAfterDelay(node, selected, deselected);
+  }
+
+  /** Keeps a change to be said here unless the app says it first, and says it if it does not. */
+  private void announceAfterDelay(
+      AccessibilityNodeInfoCompat node, CharSequence selected, CharSequence deselected) {
     if (TextUtils.isEmpty(selected) && TextUtils.isEmpty(deselected)) {
       return;
     }

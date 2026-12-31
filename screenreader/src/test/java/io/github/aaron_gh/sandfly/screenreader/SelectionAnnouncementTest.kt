@@ -127,6 +127,35 @@ class SelectionAnnouncementTest {
   }
 
   @Test
+  fun aFieldSaysItsMoveTowardsTheStartThoughCopyingModeKeepsNoSelectionForIt() {
+    // A field keeps the app's own selection, so copying mode never records one for it. The move is
+    // still said, worked out from the ranges.
+    val node = editText(text.length)
+    val said = mutableListOf<String>()
+    val selection = CopySelection()
+    val traversal = GranularityTraversal(SilentPhoneticLetters(), selection, null).apply {
+      setChangeSink { selected, deselected -> said += "$selected$deselected" }
+      setPipelineFeedbackReturner { feedback ->
+        for (part in feedback.failovers()) {
+          val action = part.nodeAction() ?: continue
+          if (action.actionId() != AccessibilityNodeInfoCompat.ACTION_SET_SELECTION) continue
+          val args = action.args()!!
+          node.setTextSelection(
+            args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_START_INT),
+            args.getInt(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SELECTION_END_INT),
+          )
+        }
+        true
+      }
+    }
+    assertTrue(!selection.isActive())
+    traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    traversal.cancelSelectionAnnouncement(node)
+    waitOutTheDelay()
+    assertEquals(listOf(text.substring(text.length - 1)), said)
+  }
+
+  @Test
   fun aSelectionGrownTowardsTheStartInAFieldIsSaidHere() {
     val node = editText(text.length)
     val harness = harness(node, takesTheRange = true)

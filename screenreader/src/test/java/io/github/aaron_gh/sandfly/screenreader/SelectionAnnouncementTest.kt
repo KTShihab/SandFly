@@ -19,6 +19,8 @@ package io.github.aaron_gh.sandfly.screenreader
 import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import io.github.aaron_gh.sandfly.screenreader.eventprocessor.ProcessorPhoneticLetters
+import io.github.aaron_gh.sandfly.utils.Performance
 import io.github.aaron_gh.sandfly.utils.output.CopySelection
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -70,9 +72,18 @@ class SelectionAnnouncementTest {
    * A traversal in copying mode that applies the selection it asks for to [node] as the app does,
    * and that keeps what it says in [said].
    */
+  /** Says no phonetic letters, so a test hears only what copying mode says. */
+  private class SilentPhoneticLetters : ProcessorPhoneticLetters(null, null) {
+    override fun speakPhoneticLetterForTraversedText(
+      isSandFlyPackage: Boolean,
+      letter: String,
+      eventId: Performance.EventId?,
+    ) {}
+  }
+
   private fun traversal(node: AccessibilityNodeInfoCompat, said: MutableList<String>): GranularityTraversal {
     val selection = CopySelection().apply { start() }
-    return GranularityTraversal(null, selection, /* context= */ null).apply {
+    return GranularityTraversal(SilentPhoneticLetters(), selection, /* context= */ null).apply {
       setChangeSink { selected, deselected -> said += "$selected$deselected" }
       setPipelineFeedbackReturner { feedback ->
         for (part in feedback.failovers()) {

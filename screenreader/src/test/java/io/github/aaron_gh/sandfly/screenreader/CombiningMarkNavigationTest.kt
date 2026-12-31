@@ -359,14 +359,21 @@ class CombiningMarkNavigationTest {
     assertNull(traversal().characterInFrameworkText(text, 0, true))
     assertTrue(GranularityTraversal.hasCharacterTheAppCannotReach(text))
     val node = editText(text, selection = 0)
-    assertNotNull(traversal().traverseCharacterInFrameworkText(node, true, false, null))
+    val selections = mutableListOf<Pair<Int, Int>>()
+    val range =
+      copyingTraversal(node, selections).traverseCharacterInFrameworkText(node, true, false, null)
+    assertNotNull(range)
+    assertEquals(0, range!![0])
+    assertEquals(1, range[1])
   }
 
   @Test
   fun aCharacterMoveOverALatinTextIsLeftToTheApp() {
     assertFalse(GranularityTraversal.hasCharacterTheAppCannotReach("one two"))
+    val node = editText("one two", selection = 0)
     assertNull(
-      traversal().traverseCharacterInFrameworkText(editText("one two", selection = 0), true, false, null)
+      copyingTraversal(node, mutableListOf())
+        .traverseCharacterInFrameworkText(node, true, false, null)
     )
   }
 

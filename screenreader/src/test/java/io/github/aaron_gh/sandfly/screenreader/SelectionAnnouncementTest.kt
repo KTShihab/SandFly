@@ -168,6 +168,22 @@ class SelectionAnnouncementTest {
   }
 
   @Test
+  fun givingUpSelectedTextOnAMoveForwardInAFieldIsSaidHere() {
+    val node = editText(3)
+    val harness = harness(node, takesTheRange = true)
+    // A move back keeps the end of the selection and takes in the character before it.
+    harness.traversal.traverseCharacterInFrameworkText(node, false, true, null)
+    waitOutTheDelay()
+    harness.said.clear()
+    // The move forward gives that character up again. The field's own event does not read a move
+    // that moves the start of the selection, so the unselect is said here.
+    harness.traversal.traverseCharacterInFrameworkText(node, true, true, null)
+    harness.traversal.cancelSelectionAnnouncement(node)
+    waitOutTheDelay()
+    assertEquals(listOf(text.substring(2, 3)), harness.said)
+  }
+
+  @Test
   fun aSelectionGrownForwardInAFieldIsLeftToTheField() {
     val node = editText(0)
     val harness = harness(node, takesTheRange = true)

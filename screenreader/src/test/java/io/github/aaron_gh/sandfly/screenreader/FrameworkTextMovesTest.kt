@@ -177,6 +177,89 @@ class FrameworkTextMovesTest {
   }
 
   @Test
+  fun aMoveSandFlyMadeItselfLeavesThePositionItMovedTo() {
+    // SandFly moved the cursor over the word and said it, so the app's event for the move is not
+    // said again, and the next word is worked out from the end of this one.
+    val node = textView("ഞാൻ അവിടെ")
+    moves.onCursorMovedSpoken(node, /* forward= */ true, MOVEMENT_GRANULARITY_WORD, 0, 3)
+    assertEquals(3, moves.position(node))
+  }
+
+  @Test
+  fun theSelectionEventOfAMoveInAnEditBoxIsNotSaidAgain() {
+    val records = FrameworkTextMoves.Records<String>({ 0L })
+    records.onSpoken(
+      "box",
+      FrameworkTextMoves.Records.Pending(
+        "box", /* editing= */ true, /* forward= */ true, MOVEMENT_GRANULARITY_WORD, 3, 9, 9, 0L),
+    )
+    assertEquals(FrameworkTextMoves.Records.Verdict.SPOKEN, records.onSelection("box", 9, 9))
+  }
+
+  @Test
+  fun theAppEventForAMoveSandFlyMadeIsNotSaidAgainWhateverShapeItComesIn() {
+    // A field that reports the move as a selection over the word, rather than a cursor at its end,
+    // as a Telegram client's own text editor does.
+    val records = FrameworkTextMoves.Records<String>({ 0L })
+    records.onSpoken(
+      "box",
+      FrameworkTextMoves.Records.Pending(
+        "box", /* editing= */ true, /* forward= */ true, MOVEMENT_GRANULARITY_WORD, 3, 9, 9, 0L),
+    )
+    records.expectEcho("box", 3, 9, 9, 0L)
+    assertEquals(FrameworkTextMoves.Records.Verdict.SPOKEN, records.onSelection("box", 3, 9))
+  }
+
+  @Test
+  fun aTraversalEventForAMoveSandFlyMadeIsNotSaidAgain() {
+    // A field that reports the move as a traversal at another granularity than the one asked for.
+    val records = FrameworkTextMoves.Records<String>({ 0L })
+    records.onSpoken(
+      "box",
+      FrameworkTextMoves.Records.Pending(
+        "box", /* editing= */ false, /* forward= */ true, MOVEMENT_GRANULARITY_WORD, 3, 9, 9, 0L),
+    )
+    records.expectEcho("box", 3, 9, 9, 0L)
+    assertEquals(
+      FrameworkTextMoves.Records.Verdict.SPOKEN,
+      records.onTraversed("box", /* forward= */ true, MOVEMENT_GRANULARITY_CHARACTER, 3, 9),
+    )
+  }
+
+  @Test
+  fun aSelectionEventAfterTheEchoIsSaid() {
+    // One move is one echo: a selection the user makes next, from an arrow key or a braille
+    // routing key, must not be swallowed by an echo left over from the move before it.
+    val records = FrameworkTextMoves.Records<String>({ 0L })
+    records.expectEcho("box", 3, 9, 9, 0L)
+    assertEquals(FrameworkTextMoves.Records.Verdict.SPOKEN, records.onSelection("box", 9, 9))
+    assertEquals(FrameworkTextMoves.Records.Verdict.NOT_SPOKEN, records.onSelection("box", 9, 12))
+  }
+
+  @Test
+  fun anEventAfterTheEchoHasExpiredIsSaid() {
+    var now = 0L
+    val records = FrameworkTextMoves.Records<String>({ now })
+    records.expectEcho("box", 3, 9, 9, now)
+    now = 3_001L
+    assertEquals(FrameworkTextMoves.Records.Verdict.NOT_SPOKEN, records.onSelection("box", 9, 9))
+  }
+
+  @Test
+  fun aSnappedCursorIsReportedAsCorrected() {
+    // The field kept the cursor where it was, so its event reports a move other than the one spoken
+    // first, and that is what CORRECTED is for.
+    val records = FrameworkTextMoves.Records<String>({ 0L })
+    records.onSpoken(
+      "box",
+      FrameworkTextMoves.Records.Pending(
+        "box", /* editing= */ true, /* forward= */ true, MOVEMENT_GRANULARITY_WORD, 3, 9, 9, 0L),
+    )
+    records.expectEcho("box", 3, 9, 9, 0L)
+    assertEquals(FrameworkTextMoves.Records.Verdict.CORRECTED, records.onSelection("box", 6, 6))
+  }
+
+  @Test
   fun aMoveNotSpokenFirstLeavesThePositionUnknownUntilItsEvent() {
     val node = clearedTextView("one two")
     moves.onCursorSet(node)

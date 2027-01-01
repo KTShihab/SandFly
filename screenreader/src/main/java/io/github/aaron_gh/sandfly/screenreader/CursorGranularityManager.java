@@ -38,6 +38,7 @@ import io.github.aaron_gh.sandfly.screenreader.focusmanagement.AccessibilityFocu
 import io.github.aaron_gh.sandfly.screenreader.gesture.TextCursor;
 import io.github.aaron_gh.sandfly.screenreader.scripting.Scripts;
 import io.github.aaron_gh.sandfly.screenreader.report.TextMoveNotes;
+import io.github.aaron_gh.sandfly.utils.AccessibilityEventUtils;
 import io.github.aaron_gh.sandfly.utils.AccessibilityNodeInfoUtils;
 import io.github.aaron_gh.sandfly.utils.Filter;
 import io.github.aaron_gh.sandfly.utils.Performance.EventId;
@@ -163,6 +164,13 @@ public class CursorGranularityManager {
 
   /** Tells whether an app's text selection or traversal event reports a move already spoken. */
   public boolean isSpokenFirst(AccessibilityEvent event) {
+    if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+      AccessibilityNodeInfoCompat source = AccessibilityEventUtils.sourceCompat(event);
+      if (source != null) {
+        // The app says the selection itself, so what was kept to be said here is dropped.
+        granularityTraversal.cancelSelectionAnnouncement(source);
+      }
+    }
     return frameworkTextMoves.isSpokenFirst(event);
   }
 
@@ -325,11 +333,20 @@ public class CursorGranularityManager {
       globalVariables.setSelectionModeActive(active);
       userInterface.setSelectionMode(active);
       SettingsProfiles.onSelectionMode(active);
+      if (!active) {
+        // The selection that copying mode grew ends with it, so the next one starts afresh.
+        granularityTraversal.clearSelectionAnchors();
+      }
     }
   }
 
   public CopySelection getCopySelection() {
     return copySelection;
+  }
+
+  /** Says what a copying mode move selected and deselected, for a move made outside the traversal. */
+  public void announceCopyChange(CharSequence selected, CharSequence deselected) {
+    granularityTraversal.announceCopyChange(selected, deselected);
   }
 
   private List<CharSequence> navigableTexts() {
@@ -698,6 +715,8 @@ public class CursorGranularityManager {
 
     // increase coverage to check edge and play earcon.
     while ((currentNodeIndex >= -1) && (currentNodeIndex <= count)) {
+      // The range a move over text the app moves through went over, when SandFly made it.
+      int[] range = null;
       if (currentNodeIndex == -1 || currentNodeIndex == count) {
         if (isEditing || stopsAtEdge) {
           // REFERTO: For editbox, to reach this point, it could be the
@@ -729,7 +748,8 @@ public class CursorGranularityManager {
         if (moved) {
           return SUCCESS;
         }
-      } else if (granularityTraversal.handles(currentNode)) {
+      } else if (granularityTraversal.handles(currentNode)
+          || granularityTraversal.handlesWordTheAppCannotMove(currentNode, requestedGranularity)) {
         boolean moved =
             granularityTraversal.traverseAtGranularity(
                 currentNode, requestedGranularity.value, forward, eventId);
@@ -752,6 +772,19 @@ public class CursorGranularityManager {
         frameworkTextMoves.onCursorSet(currentNode);
         noteMove(requestedGranularity, forward, currentNode, count, "SandFly over an emoji", true);
         return SUCCESS;
+      } else if (requestedGranularity == CursorGranularity.WORD
+          && (range =
+                  granularityTraversal.traverseWordInFrameworkText(
+                      currentNode, forward, isSelectionModeActive(), eventId))
+              != null) {
+        if (!isSelectionModeActive()) {
+          // In copying mode the app's event for the move is what says the selection grew, so it is
+          // left to be spoken.
+          frameworkTextMoves.onCursorMovedSpoken(
+              currentNode, forward, CursorGranularity.WORD.value, range[0], range[1]);
+        }
+        noteMove(requestedGranularity, forward, currentNode, count, "SandFly over a word", true);
+        return SUCCESS;
       } else {
         showWebTextOnScreen(currentNode, eventId);
         FrameworkTextMoves.@Nullable Move spoken =
@@ -762,9 +795,18 @@ public class CursorGranularityManager {
                 forward,
                 isSelectionModeActive(),
                 eventId);
+        // Text the app moves through extends its own selection in copying mode, and says nothing
+        // for a selection it grew towards the start, so what the move selected is read back here.
+        int @Nullable [] selectionBefore =
+            isSelectionModeActive() && granularityTraversal.movesThroughTextItself(currentNode)
+                ? selectionIn(currentNode)
+                : null;
         boolean moved =
             pipeline.returnFeedback(eventId, Feedback.nodeAction(currentNode, action, arguments));
         frameworkTextMoves.onMoveDone(currentNode, spoken, moved);
+        if (moved && selectionBefore != null) {
+          granularityTraversal.announceAppMove(currentNode, selectionBefore[0], selectionBefore[1]);
+        }
         noteMove(
             requestedGranularity,
             forward,
@@ -1045,6 +1087,16 @@ public class CursorGranularityManager {
     if (!TextUtils.isEmpty(selected) || !TextUtils.isEmpty(deselected)) {
       granularityTraversal.announceCopyChange(selected, deselected);
     }
+  }
+
+  /** The selection in {@code item}, as start then end, or null when it has none. */
+  private static int @Nullable [] selectionIn(AccessibilityNodeInfoCompat item) {
+    if (!item.refresh()) {
+      return null;
+    }
+    int start = item.getTextSelectionStart();
+    int end = item.getTextSelectionEnd();
+    return start < 0 || end < 0 ? null : new int[] {start, end};
   }
 
   /** The position of the cursor in {@code item}, or -1 when it has none. */

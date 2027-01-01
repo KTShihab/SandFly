@@ -17,6 +17,12 @@
         android:key="@string/pref_typing_confirmation_key"
         android:title="@string/title_pref_typing_confirmation"
         app:summary="%s" />
+    <!-- Entries set by TypingFragment: the methods this device has. -->
+    <MultiSelectListPreference
+        android:defaultValue="@array/pref_typing_types_talkback_values"
+        android:dialogTitle="@string/title_pref_typing_methods_listed"
+        android:key="@string/pref_typing_methods_listed_key"
+        android:title="@string/title_pref_typing_methods_listed" />
     <io.github.aaron_gh.sandfly.material.preference.AccessibilitySuiteSwitchPreference
         android:defaultValue="@bool/pref_typing_swipes_through_keys_default"
         android:key="@string/pref_typing_swipes_through_keys_key"
@@ -43,6 +49,16 @@
         android:title="@string/title_pref_cache_keyboard_keys"
         android:summary="@string/summary_cache_keyboard_keys"
         android:key="@string/pref_cache_keyboard_keys" />
+    <io.github.aaron_gh.sandfly.material.preference.AccessibilitySuiteSwitchPreference
+        android:defaultValue="@bool/pref_keyboard_typing_sounds_default"
+        android:key="@string/pref_keyboard_typing_sounds_key"
+        android:title="@string/title_pref_keyboard_typing_sounds" />
+    <!-- Not stored: on while Android's secure setting speak_password is on. -->
+    <io.github.aaron_gh.sandfly.screenreader.preference.base.CommandSwitchPreference
+        android:defaultValue="false"
+        android:key="@string/pref_speak_password_keys_key"
+        android:persistent="false"
+        android:title="@string/title_pref_speak_password_keys" />
   </io.github.aaron_gh.sandfly.material.preference.AccessibilitySuitePreferenceCategory>
   <io.github.aaron_gh.sandfly.material.preference.AccessibilitySuitePreferenceCategory
       android:key="pref_typing_category_physical_keyboard"

@@ -40,7 +40,7 @@ Turn off **Automatically check for updates** to check only with **Check for upda
 
 **Updates and installation** > **Install updates automatically** downloads and installs new builds without the **SandFly update available** notification. It is off by default. While SandFly is on, it checks for a new build at most once an hour while the device is charging and idle, with the screen off and on an unmetered network such as Wi-Fi, and installs it while the screen stays off. **Development builds** applies as for the other checks.
 
-A build installs this way only when Android installs it without the install prompt: on Android 12 and later after SandFly has installed one of its own updates, or with **Appear installed from Google Play** on and Shizuku running. Otherwise SandFly shows the **SandFly update available** notification, as after an automatic check.
+A build installs this way only when Android installs it without the install prompt: on Android 12 and later after SandFly has installed one of its own updates, or with Shizuku running. Otherwise SandFly shows the **SandFly update available** notification, as after an automatic check.
 
 ### Install an update {#updates-install}
 
@@ -48,6 +48,8 @@ A build installs this way only when Android installs it without the install prom
 2. The first time, Android opens the setting that allows SandFly to install apps, and SandFly shows "Allow SandFly to install apps, then try the update again". Turn on the setting, go back, and repeat step 1.
 3. SandFly shows "Downloading update" and the progress of the download in a notification: the percentage, and after a few seconds the time left, such as "40%, 1 minute, 20 seconds left".
 4. When the download is complete, the Android install prompt opens. Choose **Update** or **Install**. On Android 12 and later, once SandFly has installed one of its own updates, later updates install without the prompt.
+
+With Shizuku running and allowing SandFly, SandFly installs the update through Shizuku, without steps 2 and 4. This also works where Android refuses to install or update apps from unverified developers. If the install through Shizuku fails, SandFly installs as above.
 
 SandFly restarts with the new build, with the same settings. If the install prompt doesn't open, such as when the screen turned off during the download, tap the notification **SandFly update downloaded**. The notification goes away after 10 minutes.
 
@@ -81,7 +83,7 @@ To record the installer as a normal install again, run `adb install -r sandfly.a
 
 ### Shizuku {#updates-shizuku}
 
-[Shizuku](https://shizuku.rikka.app) is an app that runs commands for other apps with the permissions of adb. With Shizuku running and allowing SandFly, SandFly grants itself permissions that Android gives only through adb, and runs commands that only adb can run. SandFly needs Shizuku version 11 or later.
+[Shizuku](https://shizuku.rikka.app) is an app that runs commands for other apps with the permissions of adb. With Shizuku running and allowing SandFly, SandFly grants itself permissions that Android gives only through adb, and runs commands that only adb can run. SandFly needs Shizuku version 11 or later. Shizuku 13.6.0 can't start SandFly's service on some MediaTek and Transsion phones, and SandFly then says "Shizuku couldn't start SandFly's service"; Shizuku 13.5.4 works on them.
 
 #### Set up Shizuku {#updates-shizuku-setup}
 
@@ -105,11 +107,12 @@ Without Shizuku or root, these features are unavailable or work in a limited way
 - The switches of the SandFly quick settings panel, such as Wi-Fi, Bluetooth, mobile data and airplane mode, and its brightness, auto-rotate, night light, extra dim, color and display size controls. Without Shizuku or root, some switches open the settings of the system instead. See [](#display).
 - The clipboard history adds text copied in other apps only through Shizuku or root, with **Add copies from other apps** in **Settings** of the history. See [](#typing).
 - Gboard plays its own key feedback, such as **Vibrate on keypress**, while you explore its keys only through Shizuku or root. See [](#typing).
-- Commands that run the accessibility shortcut of another accessibility service. See [](#commands).
+- Commands that run the accessibility shortcut of another accessibility service. An accessibility service that doesn't use the accessibility button, such as TalkBack, is turned on and off without Shizuku once SandFly has the permission to change secure settings. See [](#commands).
 - The **App tiles** and **System tiles** commands, and **Add system tile** in the quick settings panel settings. Without Shizuku or root, a tile works only if it is in the system quick settings, and **Add system tile** looks through the system quick settings to find the tiles. See [](#commands-categories) and [](#display-quick-settings).
 - App shortcuts that an app adds while it runs, and shortcuts that only the home screen app may open, are listed only through Shizuku or root. See [](#gestures-app-shortcuts).
 - Scripts and macros that press keys, or type text where there is no text field, and macro steps that change the quick settings controls listed above. See [](#scripts) and [](#macros).
 - **Notifications** > **Show sensitive notification content**. Requires Android 15 or later. See [](#notifications-sensitive).
+- **Typing** > **Speak password keys without headphones** needs the permission to change secure settings. See [](#typing-password-keys).
 - The **Restart phone** and **Power off phone** commands. Without Shizuku or root, they open the power menu. See [](#commands-categories).
 - Touch mode of SandFly Pro remote control sends touches to the screen of the controlled phone, with all of its audio and the microphone, only with Shizuku or root on that phone. See [](#pro-remote).
 - The SandFly Pro agent types in apps without a text field, and presses keys other than Back, Home and Enter, only through Shizuku. See [](#pro-agent-limits).
@@ -142,7 +145,7 @@ The commands are:
   adb shell appops set io.github.aaron_gh.sandfly RECEIVE_SENSITIVE_NOTIFICATIONS allow
   ```
 
-- For moving accessibility shortcuts from Backtalk Aaron. See [](#getting-started-backtalk).
+- For **Speak password keys without headphones**, for moving accessibility shortcuts from Backtalk Aaron, see [](#getting-started-backtalk), and for turning accessibility services on and off without Shizuku:
 
   ```
   adb shell pm grant io.github.aaron_gh.sandfly android.permission.WRITE_SECURE_SETTINGS

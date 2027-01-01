@@ -47,6 +47,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -485,6 +486,23 @@ public class BrailleUserPreferences {
   }
 
   /**
+   * Reads whether a space or new line typed on the braille keyboard after an abbreviation of the
+   * Abbreviations list puts its text in its place. Off by default.
+   */
+  public static boolean readExpandAbbreviations(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_brailleime_expand_abbreviations), false);
+  }
+
+  /** Writes whether the braille keyboard expands abbreviations. */
+  public static void writeExpandAbbreviations(Context context, boolean on) {
+    getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .edit()
+        .putBoolean(context.getString(R.string.pref_brailleime_expand_abbreviations), on)
+        .apply();
+  }
+
+  /**
    * Reads whether the braille keyboard changes back to the previous keyboard when it's hidden or
    * its text field is left.
    */
@@ -528,6 +546,45 @@ public class BrailleUserPreferences {
         .edit()
         .putBoolean(context.getString(R.string.pref_brailleime_quick_calibration), quickCalibration)
         .apply();
+  }
+
+  /**
+   * The dot hold delays offered for the braille keyboard, in milliseconds; 0 is the touch and hold
+   * delay of the system. Shorter delays would turn dots that a typist presses slowly into holds,
+   * which type nothing.
+   */
+  public static final int[] DOT_HOLD_DELAY_CHOICES_MS = {
+    0, 250, 300, 350, 400, 500, 600, 800, 1000, 1500
+  };
+
+  /** The shortest dot hold delay of the braille keyboard, in milliseconds. */
+  public static final int DOT_HOLD_DELAY_MIN_MS = 250;
+
+  /** The longest dot hold delay of the braille keyboard, in milliseconds. */
+  public static final int DOT_HOLD_DELAY_MAX_MS = 1500;
+
+  /**
+   * Reads how long dots of the braille keyboard are held, without fingers added or lifted, before
+   * they count as held dots for gestures such as hold and swipe, in milliseconds. 0 uses the touch
+   * and hold delay of the system.
+   */
+  public static int readDotHoldDelayMs(Context context) {
+    String value =
+        getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+            .getString(context.getString(R.string.pref_brailleime_dot_hold_delay), "0");
+    return dotHoldDelayMs(value);
+  }
+
+  /** The dot hold delay that a stored {@code value} gives: 0, or within the offered range. */
+  @VisibleForTesting
+  static int dotHoldDelayMs(@Nullable String value) {
+    int ms;
+    try {
+      ms = value == null ? 0 : Integer.parseInt(value);
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+    return ms <= 0 ? 0 : Math.max(DOT_HOLD_DELAY_MIN_MS, Math.min(DOT_HOLD_DELAY_MAX_MS, ms));
   }
 
   /** The largest ignored edge of the braille keyboard, in millimeters. */
@@ -1326,6 +1383,18 @@ public class BrailleUserPreferences {
         : dots;
   }
 
+  /** Reads the dots that show the review cursor on a braille display that follows it. */
+  public static String readReviewCursorDots(Context context) {
+    String dots =
+        getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+            .getString(
+                context.getString(R.string.pref_bd_review_cursor_dots_key),
+                context.getString(R.string.pref_bd_review_cursor_dots_default));
+    return dots == null || !dots.matches("[1-8]+")
+        ? context.getString(R.string.pref_bd_review_cursor_dots_default)
+        : dots;
+  }
+
   /** Reads whether a braille display keeps words whole when it moves to the next line. */
   public static boolean readWordWrap(Context context) {
     return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
@@ -1340,6 +1409,126 @@ public class BrailleUserPreferences {
         .getBoolean(
             context.getString(R.string.pref_bd_uncontracted_word_at_cursor_key),
             context.getResources().getBoolean(R.bool.pref_bd_uncontracted_word_at_cursor_default));
+  }
+
+  /** Reads where the status cell of a braille display is: "off", "left" or "right". */
+  public static String readStatusCell(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getString(
+            context.getString(R.string.pref_bd_status_cell_key),
+            context.getString(R.string.pref_bd_status_cell_default));
+  }
+
+  /** Reads whether SandFly speech is turned off while a braille display is connected. */
+  public static boolean readMuteSpeechWithDisplay(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_bd_mute_speech_key), false);
+  }
+
+  /** Reads whether touch is locked while a braille display is connected. */
+  public static boolean readLockTouchWithDisplay(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_bd_lock_touch_key), false);
+  }
+
+  /** The braille display shows SandFly focus. */
+  public static final String BRAILLE_FOLLOWS_FOCUS = "sandfly_focus";
+
+  /** The braille display shows the object that braille object navigation moved to, or focus. */
+  public static final String BRAILLE_FOLLOWS_OBJECT_NAVIGATION = "object_navigation";
+
+  /** The braille display shows the review cursor's line. */
+  public static final String BRAILLE_FOLLOWS_REVIEW = "review_cursor";
+
+  /** The braille display's focus moves only by braille commands. */
+  public static final String BRAILLE_FOLLOWS_NOTHING = "nothing";
+
+  /**
+   * Reads what the braille focus follows: "sandfly_focus", "review_cursor", "object_navigation" or
+   * "nothing".
+   */
+  public static String readBrailleFollows(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getString(
+            context.getString(R.string.pref_bd_braille_follows_key),
+            context.getString(R.string.pref_bd_braille_follows_default));
+  }
+
+  /** Split braille shows what SandFly speaks. */
+  public static final String SPLIT_BRAILLE_SPEECH = "speech";
+
+  /** Split braille shows Live Caption's captions. */
+  public static final String SPLIT_BRAILLE_LIVE_CAPTION = "live_caption";
+
+  /** Reads what the split part of a braille display shows: "off", "speech" or "live_caption". */
+  public static String readSplitBraille(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getString(
+            context.getString(R.string.pref_bd_split_braille_key),
+            context.getString(R.string.pref_bd_split_braille_default));
+  }
+
+  /** Reads whether a routing key in a text field speaks the character it moves the cursor to. */
+  public static boolean readSpeakCharacterAtRouting(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_bd_speak_character_at_routing_key), false);
+  }
+
+  /** Reads the cells per item of item overview on a braille display, or 0 when it is off. */
+  public static int readItemOverviewCells(Context context) {
+    String value =
+        getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+            .getString(
+                context.getString(R.string.pref_bd_item_overview_key),
+                context.getString(R.string.pref_bd_item_overview_default));
+    try {
+      return Math.max(0, Integer.parseInt(value));
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
+  /**
+   * Turns item overview on with the cells per item it last had, 10 the first time, or off.
+   * Returns whether it is on.
+   */
+  public static boolean toggleItemOverview(Context context) {
+    SharedPreferences prefs = getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME);
+    int cells = readItemOverviewCells(context);
+    SharedPreferences.Editor editor = prefs.edit();
+    if (cells > 0) {
+      editor.putString(context.getString(R.string.pref_bd_item_overview_last_key), "" + cells);
+      editor.putString(context.getString(R.string.pref_bd_item_overview_key), "0");
+    } else {
+      editor.putString(
+          context.getString(R.string.pref_bd_item_overview_key),
+          prefs.getString(context.getString(R.string.pref_bd_item_overview_last_key), "10"));
+    }
+    editor.apply();
+    return cells == 0;
+  }
+
+  /** Reads whether displays from other apps show the cells of the braille display in use. */
+  public static boolean readMirrorDisplays(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_bd_mirror_displays_key), false);
+  }
+
+  public static void writeMirrorDisplays(Context context, boolean mirror) {
+    getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .edit()
+        .putBoolean(context.getString(R.string.pref_bd_mirror_displays_key), mirror)
+        .apply();
+  }
+
+  public static boolean isMirrorDisplaysKey(Context context, String key) {
+    return context.getString(R.string.pref_bd_mirror_displays_key).equals(key);
+  }
+
+  /** Reads whether the dots of a cell are typed one key press at a time on a braille display. */
+  public static boolean readDisplayOneDotAtATime(Context context) {
+    return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .getBoolean(context.getString(R.string.pref_bd_one_dot_at_a_time_key), false);
   }
 
   public static boolean readCursorOnNonEditable(Context context) {
@@ -1588,12 +1777,54 @@ public class BrailleUserPreferences {
     resetAllGestureActionMap(context, /* oneHanded= */ false);
   }
 
-  /** Resets all gesture action map, of the one-handed gestures with {@code oneHanded}. */
+  /**
+   * Resets all gesture action map, of the one-handed gestures with {@code oneHanded}, and takes the
+   * SandFly commands off the gestures.
+   */
   public static void resetAllGestureActionMap(Context context, boolean oneHanded) {
     getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
         .edit()
         .remove(gestureActionKey(context, oneHanded))
+        .remove(gestureCommandKey(context, oneHanded))
         .apply();
+  }
+
+  /**
+   * The SandFly commands given to braille gestures, by gesture ID, of the one-handed gestures with
+   * {@code oneHanded}. The values are command values, as for touch gestures.
+   */
+  public static Map<String, String> readGestureCommandMap(Context context, boolean oneHanded) {
+    String raw =
+        getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+            .getString(gestureCommandKey(context, oneHanded), "");
+    Map<String, String> map = null;
+    try {
+      Type type = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
+      map = new Gson().fromJson(raw, type);
+    } catch (RuntimeException e) {
+      android.util.Log.w("BrailleUserPreferences", "Unreadable braille gesture commands: " + e);
+    }
+    return map == null ? new LinkedHashMap<>() : map;
+  }
+
+  /** Gives the gesture {@code gestureId} the SandFly command {@code value}, or none with null. */
+  public static void writeGestureCommand(
+      Context context, String gestureId, @Nullable String value, boolean oneHanded) {
+    Map<String, String> map = readGestureCommandMap(context, oneHanded);
+    if (value == null) {
+      map.remove(gestureId);
+    } else {
+      map.put(gestureId, value);
+    }
+    getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+        .edit()
+        .putString(gestureCommandKey(context, oneHanded), new Gson().toJson(map))
+        .apply();
+  }
+
+  private static String gestureCommandKey(Context context, boolean oneHanded) {
+    String key = context.getString(R.string.pref_brailleime_gesture_commands_key);
+    return oneHanded ? key + "_one_handed" : key;
   }
 
   /** Reads gesture action map. */

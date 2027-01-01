@@ -92,6 +92,7 @@ import static io.github.aaron_gh.sandfly.utils.traversal.TraversalStrategy.SEARC
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.FingerprintGestureController;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -125,6 +126,10 @@ import io.github.aaron_gh.sandfly.screenreader.screengrid.ScreenGrid;
 import io.github.aaron_gh.sandfly.screenreader.commands.RemovedCommands;
 import io.github.aaron_gh.sandfly.screenreader.SandFlyService;
 import io.github.aaron_gh.sandfly.screenreader.actor.ContinuousCopy;
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetCommands;
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetReader;
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetStore;
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.SavedWidget;
 import io.github.aaron_gh.sandfly.screenreader.actor.DocumentEdgeEdit;
 import io.github.aaron_gh.sandfly.screenreader.actor.ImageSharer;
 import io.github.aaron_gh.sandfly.screenreader.actor.ScreenTextReader;
@@ -162,6 +167,7 @@ import io.github.aaron_gh.sandfly.screenreader.monitor.BatteryMonitor;
 import io.github.aaron_gh.sandfly.screenreader.monitor.BluetoothBattery;
 import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeMonitor;
 import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeMonitor.VolumeChangedListener;
+import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeNames;
 import io.github.aaron_gh.sandfly.screenreader.notifications.NotificationReader;
 import io.github.aaron_gh.sandfly.screenreader.notifications.SpokenSchedules;
 import io.github.aaron_gh.sandfly.screenreader.quicksettings.TileCommands;
@@ -196,6 +202,7 @@ import io.github.aaron_gh.sandfly.screenreader.braillecommands.BrailleCommands;
 import io.github.aaron_gh.sandfly.screenreader.handwriting.HandwritingAppLauncher;
 import io.github.aaron_gh.sandfly.screenreader.applauncher.KeyboardAppSearch;
 import io.github.aaron_gh.sandfly.screenreader.handwriting.HandwritingCommand;
+import io.github.aaron_gh.sandfly.screenreader.nvdaremote.GestureKeys;
 import io.github.aaron_gh.sandfly.screenreader.nvdaremote.NvdaRemote;
 import io.github.aaron_gh.sandfly.screenreader.sandflyai.ProHooks;
 import io.github.aaron_gh.sandfly.screenreader.sandflyai.SandflyAi;
@@ -205,11 +212,15 @@ import io.github.aaron_gh.sandfly.screenreader.translation.TranslateCommand;
 import io.github.aaron_gh.sandfly.screenreader.translation.TranslateFieldCommand;
 import io.github.aaron_gh.sandfly.screenreader.selector.ReadingControlCommands;
 import io.github.aaron_gh.sandfly.screenreader.selector.SelectorController;
+import io.github.aaron_gh.sandfly.screenreader.selector.TypingMethodControl;
+import io.github.aaron_gh.sandfly.screenreader.preference.base.TypingMethodPrefFragment.TypingMethodPref;
 import io.github.aaron_gh.sandfly.screenreader.speech.VoiceProfileNames;
 import io.github.aaron_gh.sandfly.screenreader.selector.SelectorController.AnnounceType;
 import io.github.aaron_gh.sandfly.screenreader.selector.SelectorController.Setting;
 import io.github.aaron_gh.sandfly.screenreader.selector.SwipeValueDirection;
+import io.github.aaron_gh.sandfly.screenreader.status.StatusItem;
 import io.github.aaron_gh.sandfly.screenreader.status.StatusReader;
+import io.github.aaron_gh.sandfly.screenreader.status.StatusSettings;
 import io.github.aaron_gh.sandfly.screenreader.trainingcommon.TrainingActivity;
 import io.github.aaron_gh.sandfly.screenreader.trainingcommon.content.TutorialGestureUses;
 import io.github.aaron_gh.sandfly.screenreader.trainer.GestureTrainerHooks;
@@ -256,6 +267,7 @@ import io.github.aaron_gh.sandfly.utils.output.SpeechController.SpeakOptions;
 import io.github.aaron_gh.sandfly.utils.output.SpeechControllerImpl;
 import io.github.aaron_gh.sandfly.libraries.utils.log.LogUtils;
 import com.google.common.collect.ImmutableMap;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -272,6 +284,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 public class GestureController {
 
   private static final String LOG_TAG = "GestureController";
+
+  private static final String BRAILLE_NOTES_ACTIVITY =
+      "io.github.aaron_gh.sandfly.braille.brailledisplay.notes.BrailleNotesActivity";
 
   ////////////////////////////////////////////////////////////////////////////////////////////////
   // Member variables
@@ -546,7 +561,9 @@ public class GestureController {
         || GestureProfiles.isAction(action)
         || VoiceProfileNames.isCommand(action)
         || PlaceMarkerCommands.opensNoWindow(action)
-        || BrailleCommands.isAction(action);
+        || AppWidgetCommands.isCommand(action)
+        || BrailleCommands.isAction(action)
+        || KeyPresses.handles(action);
   }
 
   /**
@@ -676,6 +693,7 @@ public class GestureController {
     R.string.shortcut_value_delete_to_start_of_document,
     R.string.shortcut_value_delete_to_end_of_document,
     R.string.shortcut_value_character_count,
+    R.string.shortcut_value_character_count_of_focused_item,
     R.string.shortcut_value_read_text_field,
     R.string.shortcut_value_split_typing,
     // Dictation types through the braille keyboard while it is shown.
@@ -889,15 +907,20 @@ public class GestureController {
       AccessibilityShortcutActions.run(
           service,
           action,
-          ran -> {
-            if (!ran) {
-              if (AccessibilityShortcutActions.needsShizuku(service, action)) {
-                pipeline.returnFeedback(
-                    EVENT_ID_UNTRACKED,
-                    Feedback.requestedSpeech(
+          outcome -> {
+            if (outcome != AccessibilityShortcutActions.Result.RAN) {
+              @Nullable String why =
+                  switch (outcome) {
+                    case NEEDS_SHIZUKU ->
                         service.getString(
                             R.string.accessibility_shortcut_needs_shizuku,
-                            AccessibilityShortcutActions.label(service, action))));
+                            AccessibilityShortcutActions.label(service, action));
+                    case SHIZUKU_SERVICE_NOT_STARTED ->
+                        service.getString(R.string.shizuku_service_not_started);
+                    default -> null;
+                  };
+              if (why != null) {
+                pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.requestedSpeech(why));
               }
               pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.sound(R.raw.complete));
             }
@@ -975,6 +998,20 @@ public class GestureController {
       @Nullable KeyboardAppSearch keyboardAppSearch = service.getKeyboardAppSearch();
       if (keyboardAppSearch != null) {
         keyboardAppSearch.show();
+        result = true;
+      }
+    } else if (action.equals(service.getString(R.string.shortcut_value_braille_command_line))) {
+      // Typed commands run as voice commands, which aren't available while the screen is locked.
+      if (!service.sayIfVoiceCommandsLocked()) {
+        brailleScreenInput.showCommandLine();
+      }
+      result = true;
+    } else if (action.equals(service.getString(R.string.shortcut_value_keyboard_command_line))) {
+      @Nullable KeyboardAppSearch keyboardAppSearch = service.getKeyboardAppSearch();
+      if (keyboardAppSearch != null) {
+        if (!service.sayIfVoiceCommandsLocked()) {
+          keyboardAppSearch.showCommandLine();
+        }
         result = true;
       }
     } else if (action.equals(service.getString(R.string.shortcut_value_toggle_braille_speech))) {
@@ -1337,7 +1374,9 @@ public class GestureController {
           service,
           () ->
               pipeline.returnFeedback(
-                  EVENT_ID_UNTRACKED, Feedback.vibration(R.array.view_clicked_pattern)));
+                  EVENT_ID_UNTRACKED,
+                  Feedback.sound(R.raw.quick_tasks_ended)
+                      .vibration(R.array.view_clicked_pattern)));
       speak(service.getString(R.string.shortcut_quick_tasks));
     } else if (action.equals(service.getString(R.string.shortcut_value_toggle_blackberry_mode))) {
       // Turning it off is at once; turning it on asks first, as its gestures are unfamiliar to
@@ -1618,6 +1657,8 @@ public class GestureController {
       result = dictation.start(dictationField());
     } else if (action.equals(service.getString(R.string.shortcut_value_voice_editing))) {
       result = VoiceEditing.toggle(dictationTarget());
+    } else if (action.equals(service.getString(R.string.shortcut_value_typing_method_menu))) {
+      result = showTypingMethodMenu(eventId);
     } else if (action.equals(service.getString(R.string.shortcut_value_switch_keyboard))) {
       result = NextKeyboard.switchKeyboard(service, said -> speak(said.toString()));
     } else if (action.equals(service.getString(R.string.shortcut_value_previous_keyboard))) {
@@ -1671,6 +1712,18 @@ public class GestureController {
         result = false;
       } else {
         speak(CharacterCount.describe(service, node));
+      }
+    } else if (action.equals(
+        service.getString(R.string.shortcut_value_character_count_of_focused_item))) {
+      AccessibilityNodeInfoCompat node =
+          accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ true);
+      if (node == null) {
+        speak(service.getString(R.string.continuous_copy_no_focus));
+        result = false;
+      } else {
+        // On a key of the keyboard, the text field that it types into.
+        AccessibilityNodeInfoCompat field = accessibilityFocusMonitor.getNodeForEditingActions(node);
+        speak(CharacterCount.describeItem(service, field != null ? field : node));
       }
     } else if (action.equals(service.getString(R.string.shortcut_value_translate_text_field))) {
       AccessibilityNodeInfoCompat field = dictationTarget();
@@ -1763,6 +1816,15 @@ public class GestureController {
                 Feedback.speech(
                     service.getString(R.string.switch_to_braille_keyboard_failure_msg)));
       }
+    } else if (action.equals(service.getString(R.string.shortcut_value_braille_notes))) {
+      try {
+        service.startActivity(
+            new Intent()
+                .setClassName(service, BRAILLE_NOTES_ACTIVITY)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+      } catch (ActivityNotFoundException e) {
+        result = false;
+      }
     } else if (action.equals(service.getString(R.string.shortcut_value_braille_display_settings))) {
       pipeline.returnFeedback(
           eventId, Feedback.triggerIntent(Action.TRIGGER_BRAILLE_DISPLAY_SETTINGS));
@@ -1848,6 +1910,12 @@ public class GestureController {
               accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ false),
               /* wholeScreen= */ action.equals(
                   service.getString(R.string.shortcut_value_share_screenshot)),
+              message -> pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.speech(message)));
+    } else if (action.equals(service.getString(R.string.shortcut_value_save_focused_image))) {
+      result =
+          ImageSharer.saveToPictures(
+              service,
+              accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ false),
               message -> pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.speech(message)));
     } else if (action.equals(service.getString(R.string.shortcut_value_ask_about_screen))
         || action.equals(service.getString(R.string.shortcut_value_ask_about_image))) {
@@ -1962,8 +2030,7 @@ public class GestureController {
                                   | FeedbackItem.FLAG_COMMAND_FEEDBACK
                                   | FeedbackItem.FLAG_CALLER_FEEDBACK)));
     } else if (action.equals(service.getString(R.string.shortcut_value_announce_status))) {
-      result =
-          pipeline.returnFeedback(eventId, Feedback.requestedSpeech(statusReader.describe()));
+      result = announceStatus(eventId);
     } else if (action.equals(service.getString(R.string.shortcut_value_speak_position))) {
       result =
           pipeline.returnFeedback(
@@ -2008,8 +2075,14 @@ public class GestureController {
               pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.requestedSpeech(message)));
     } else if (action.equals(service.getString(R.string.shortcut_value_nvda_remote_connect))) {
       NvdaRemote.toggleConnection();
+    } else if (action.equals(
+        service.getString(R.string.shortcut_value_nvda_remote_connect_link))) {
+      NvdaRemote.connectWithLink();
     } else if (action.equals(service.getString(R.string.shortcut_value_nvda_remote_switch))) {
       NvdaRemote.switchInput();
+    } else if (action.equals(
+        service.getString(R.string.shortcut_value_nvda_remote_gesture_keys))) {
+      NvdaRemote.toggleGestureKeys();
     } else if (action.equals(service.getString(R.string.shortcut_value_toggle_scripts))) {
       @Nullable Boolean scriptsOn = Scripts.toggleAll();
       int message =
@@ -2078,6 +2151,12 @@ public class GestureController {
       result = LiveRecognition.runCommand(service, action);
     } else if (PlaceMarkerCommands.isCommand(action)) {
       result = selectorController.runPlaceMarkerCommand(eventId, action);
+    } else if (AppWidgetCommands.isCommand(action)) {
+      AppWidgetReader.readForSpeech(
+          service,
+          AppWidgetCommands.idOf(action),
+          text -> pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.requestedSpeech(text)));
+      result = true;
     } else if (action.equals(service.getString(R.string.shortcut_value_text_entities))) {
       result = menuManager.showMenu(TEXT_ENTITIES, eventId);
     } else if (action.equals(service.getString(R.string.shortcut_value_toggle_auto_translation))) {
@@ -2178,6 +2257,14 @@ public class GestureController {
     if (quickTask != null) {
       stopSpeechForGesture(quickTask, eventId);
       performGestureAction(quickTask, eventId, gestureId);
+      return;
+    }
+    // While this phone controls a computer through NVDA Remote with gesture keys on, a gesture with
+    // a key sends it to the computer, unless it runs an NVDA Remote command.
+    if (GestureKeys.isActive()
+        && GestureKeys.onGesture(
+            gestureShortcutMapping.getGestureKey(gestureId),
+            gestureShortcutMapping.getActionKeyFromGestureId(gestureId))) {
       return;
     }
     // Scripts take the gesture unless a source before them in Gestures > Gesture order gives it a
@@ -2449,8 +2536,7 @@ public class GestureController {
     if (performingGestureId == NO_GESTURE) {
       return null;
     }
-    return SwipeValueDirection.increases(
-        performingGestureId, WindowUtils.isScreenLayoutRTL(service));
+    return SwipeValueDirection.increases(performingGestureId, GestureMirroring.isOn(service));
   }
 
   public void setCaptureGestureIdToAnnouncements(
@@ -2608,6 +2694,11 @@ public class GestureController {
           pipeline.returnFeedback(eventId, Feedback.part().setInterruptGentle(true));
           performAction(action, eventId);
         };
+    // While this phone controls a computer through NVDA Remote with gesture keys on, a gesture with
+    // a key sends it to the computer, unless it runs an NVDA Remote command.
+    if (GestureKeys.isActive() && GestureKeys.onGesture(key, action)) {
+      return;
+    }
     // Scripts take the gesture unless a source before them in Gestures > Gesture order gives it a
     // command.
     GestureOrder.@Nullable Source source = gestureShortcutMapping.getActionSourceFromPrefKey(key);
@@ -2809,18 +2900,30 @@ public class GestureController {
     return brailleScreenInput;
   }
 
+  /**
+   * Runs the command saved as {@code value} for a braille gesture or cell, as a gesture assigned to
+   * it would. It runs even when it opens a window.
+   */
+  public void runBrailleCommand(String value) {
+    boolean outer = runningBrailleCommand;
+    runningBrailleCommand = true;
+    try {
+      runAction(value, EVENT_ID_UNTRACKED);
+    } finally {
+      runningBrailleCommand = outer;
+    }
+  }
+
   /** What braille commands reach here. */
   private final class BrailleHost implements BrailleScreenInputHost {
     @Override
     public void runCommand(String value) {
-      // A command typed in braille runs even when it opens a window.
-      boolean outer = runningBrailleCommand;
-      runningBrailleCommand = true;
-      try {
-        runAction(value, EVENT_ID_UNTRACKED);
-      } finally {
-        runningBrailleCommand = outer;
-      }
+      runBrailleCommand(value);
+    }
+
+    @Override
+    public void runTypedCommand(String text) {
+      service.runTypedCommand(text);
     }
 
     @Override
@@ -2882,7 +2985,55 @@ public class GestureController {
     return true;
   }
 
+  /**
+   * Speaks the status readout. With the App widgets item on, the widgets in it are read first,
+   * which takes up to {@link AppWidgetReader#WAIT_MS} for widgets with lists that load their items.
+   */
+  private boolean announceStatus(EventId eventId) {
+    List<StatusItem> items =
+        StatusSettings.enabledItems(SharedPreferencesUtils.getSharedPreferences(service));
+    List<SavedWidget> widgets =
+        items.contains(StatusItem.APP_WIDGETS) && AppWidgetReader.isSupported(service)
+            ? AppWidgetStore.inStatus(service)
+            : Collections.emptyList();
+    if (widgets.isEmpty()) {
+      return pipeline.returnFeedback(
+          eventId, Feedback.requestedSpeech(statusReader.describe(items)));
+    }
+    AppWidgetReader.readForStatus(
+        service,
+        widgets,
+        texts ->
+            pipeline.returnFeedback(
+                EVENT_ID_UNTRACKED,
+                Feedback.requestedSpeech(
+                    statusReader.describe(items, /* askForLocation= */ true, texts))));
+    return true;
+  }
+
   /** voice feedback function */
+  /**
+   * Opens the menu of Typing > Typing methods to switch between. The method chosen becomes Typing >
+   * Typing method, and its name is spoken.
+   */
+  private boolean showTypingMethodMenu(EventId eventId) {
+    SharedPreferences prefs = SharedPreferencesUtils.getSharedPreferences(service);
+    List<TypingMethodPref> methods = TypingMethodControl.listed(service, prefs);
+    if (methods.isEmpty()) {
+      speak(service.getString(R.string.typing_methods_listed_none));
+      return false;
+    }
+    return menuManager.showChoices(
+        service.getString(R.string.title_pref_typing_confirmation),
+        TypingMethodControl.menuItems(service, prefs, methods),
+        index -> {
+          TypingMethodPref method = methods.get(index);
+          TypingMethodControl.use(service, prefs, method);
+          speak(service.getString(method.getTitleId()));
+        },
+        eventId);
+  }
+
   private void speak(String text) {
     SpeakOptions speakOptions =
         SpeakOptions.create()
@@ -2903,12 +3054,17 @@ public class GestureController {
             return;
           }
 
+          // Consecutive changes of the accessibility volume say its name only first.
           String volumeText =
-              service.getString(
-                  value < prevValue
-                      ? R.string.template_accessibility_volume_change_decrease
-                      : R.string.template_accessibility_volume_change_increase,
-                  percent);
+              VolumeNames.announcement(
+                  service,
+                  type,
+                  percent,
+                  service.getString(
+                      value < prevValue
+                          ? R.string.template_accessibility_volume_change_decrease
+                          : R.string.template_accessibility_volume_change_increase,
+                      percent));
           SandFlyUI.Item item =
               value < prevValue
                   ? Item.ITEM_ACCESSIBILITY_VOLUME_DECREASE
@@ -2964,11 +3120,17 @@ public class GestureController {
       audioManager.adjustStreamVolume(
           stream, decrease ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_RAISE, 0);
       volume = audioManager.getStreamVolume(stream);
+      int percent = Math.round(100f * (volume - min) / (max - min));
+      // Consecutive changes of the media volume say its name only first.
       volumeText =
-          service.getString(
-              R.string.template_stream_volume_set,
-              service.getString(R.string.value_stream_music),
-              Math.round(100f * (volume - min) / (max - min)));
+          VolumeNames.announcement(
+              service,
+              stream,
+              percent,
+              service.getString(
+                  R.string.template_stream_volume_set,
+                  service.getString(R.string.value_stream_music),
+                  percent));
     }
     announceChangedAccessibilityVolume(
         eventId,

@@ -124,6 +124,12 @@ public class CellsContentManager implements CellsContentConsumer {
   private boolean pageMode;
   private boolean steadyCursor;
   private List<FollowingItem> followingItems = new ArrayList<>();
+
+  /** In item overview, the following item at each cell of the braille line, or null. */
+  private FollowingItem[] overviewItems = new FollowingItem[0];
+
+  /** In item overview, the cells of the line that show the focused item. */
+  private int overviewFocusedCells;
   private final Map<FollowingItem, TranslationResult> followingBraille = new HashMap<>();
   private FollowingItem[] rowItems = new FollowingItem[0];
   private int pageContentRows;
@@ -178,7 +184,11 @@ public class CellsContentManager implements CellsContentConsumer {
             new ContentHelper(
                 translatorManager,
                 wrapStrategyRetriever,
-                () -> new BrailleCharacter(BrailleUserPreferences.readCursorDots(context))));
+                () -> new BrailleCharacter(BrailleUserPreferences.readCursorDots(context)),
+                () -> new BrailleCharacter(BrailleUserPreferences.readReviewCursorDots(context))));
+    if (this.pageMode) {
+      commonDisplayInfoWrapper.getContentHelper().setPage(rowWidth, this.rowsAfterLine);
+    }
     timedMessagePopupWrapper =
         new DisplayInfoWrapper(
             new ContentHelper(translatorManager, new WordWrapStrategy(numTextCells)));
@@ -211,6 +221,9 @@ public class CellsContentManager implements CellsContentConsumer {
   /** Whether the display shows what SandFly speaks instead of the focused item. */
   private boolean showSpeech;
 
+  /** Whether braille workspace is open, which the display shows alone. */
+  private boolean brailleWorkspace;
+
   /** Makes the display show what SandFly speaks, or the focused item again. */
   public void setShowSpeech(boolean showSpeech) {
     this.showSpeech = showSpeech;
@@ -220,9 +233,20 @@ public class CellsContentManager implements CellsContentConsumer {
    * Updates the display to reflect {@code content}. The {@code content} must not be modified after
    * this function is called.
    */
+  /** While braille workspace is open, only it shows content on the display. */
+  public void setBrailleWorkspace(boolean open) {
+    brailleWorkspace = open;
+  }
+
   @Override
   public void setContent(CellsContent content, Reason reason) {
-    if (showSpeech && reason != Reason.SPEECH && reason != Reason.SCREEN_OFF) {
+    if (brailleWorkspace != (reason == Reason.BRAILLE_WORKSPACE)) {
+      return;
+    }
+    if (showSpeech
+        && reason != Reason.SPEECH
+        && reason != Reason.SCREEN_OFF
+        && reason != Reason.BRAILLE_WORKSPACE) {
       // The display shows what SandFly speaks instead of the focused item.
       return;
     }
@@ -405,6 +429,10 @@ public class CellsContentManager implements CellsContentConsumer {
    */
   @CanIgnoreReturnValue
   public boolean panUp() {
+    if (overviewActive()) {
+      // Item overview shows the start of each item; panning moves to the previous item.
+      return false;
+    }
     DisplayInfoWrapper displayInfoWrapper = getCurrentDisplayInfoWrapper();
     if (displayInfoWrapper.panUp()) {
       refresh();
@@ -427,6 +455,9 @@ public class CellsContentManager implements CellsContentConsumer {
    */
   @CanIgnoreReturnValue
   public boolean panDown() {
+    if (overviewActive()) {
+      return false;
+    }
     DisplayInfoWrapper displayInfoWrapper = getCurrentDisplayInfoWrapper();
     if (displayInfoWrapper.panDown()) {
       refresh();
@@ -468,6 +499,99 @@ public class CellsContentManager implements CellsContentConsumer {
 
   /** Number of rows after the braille line. */
   @Override
+  public int getOverviewItemCount() {
+    int cells = overviewCellsPerItem();
+    return cells <= 0 ? 0 : lineCells / (cells + 1) + 1;
+  }
+
+  /**
+   * In item overview, the following item that the routing key at {@code position} is on, or null.
+   * Returns null too for the cells of the focused item.
+   */
+  @Nullable
+  public FollowingItem getOverviewItemAt(int position) {
+    if (!overviewActive() || position < 0 || position >= overviewItems.length) {
+      return null;
+    }
+    return overviewItems[position];
+  }
+
+  /** Whether item overview shows the routing key at {@code position} as a cell of the focused item. */
+  public boolean isOverviewFocusedCell(int position) {
+    return !overviewActive() || position < overviewFocusedCells;
+  }
+
+  /** Cells per item of item overview, or 0 when it is off or the display has rows. */
+  private int overviewCellsPerItem() {
+    if (rowsAfterLine > 0) {
+      return 0;
+    }
+    return Math.min(BrailleUserPreferences.readItemOverviewCells(context), lineCells);
+  }
+
+  /** Whether the braille line shows item overview now: the focused item, outside text fields. */
+  private boolean overviewActive() {
+    if (brailleWorkspace || overviewCellsPerItem() <= 0) {
+      return false;
+    }
+    DisplayInfoWrapper wrapper = getCurrentDisplayInfoWrapper();
+    return wrapper == commonDisplayInfoWrapper
+        && wrapper.hasDisplayInfo()
+        && wrapper.getDisplayInfo().source() == Source.DEFAULT
+        && !imeStatusProvider.isImeOpen();
+  }
+
+  /** The braille line of item overview: the focused item, then the following items. */
+  private byte[] overviewLine(byte[] focused) {
+    List<BrailleWord> braille = new ArrayList<>();
+    for (FollowingItem item : followingItems) {
+      braille.add(brailleOf(item).cells());
+    }
+    int[] itemAt = new int[lineCells];
+    byte[] line = composeOverview(focused, braille, overviewCellsPerItem(), lineCells, itemAt);
+    FollowingItem[] items = new FollowingItem[line.length];
+    overviewFocusedCells = 0;
+    for (int i = 0; i < line.length; i++) {
+      if (itemAt[i] >= 0) {
+        items[i] = followingItems.get(itemAt[i]);
+      } else if (itemAt[i] == OVERVIEW_FOCUSED) {
+        overviewFocusedCells = i + 1;
+      }
+    }
+    overviewItems = items;
+    return line;
+  }
+
+  /** In {@link #composeOverview}, a cell of the focused item. */
+  static final int OVERVIEW_FOCUSED = -1;
+
+  /** In {@link #composeOverview}, a blank cell between items. */
+  static final int OVERVIEW_BLANK = -2;
+
+  /**
+   * Composes an item overview line of at most {@code lineCells}: {@code perItem} cells of the
+   * focused item, then of each following item, with a blank cell between items. {@code itemAt}
+   * gets, for each cell, the index of the following item, {@link #OVERVIEW_FOCUSED} or {@link
+   * #OVERVIEW_BLANK}.
+   */
+  static byte[] composeOverview(
+      byte[] focused, List<BrailleWord> following, int perItem, int lineCells, int[] itemAt) {
+    byte[] line = new byte[lineCells];
+    int position = min(min(focused.length, perItem), lineCells);
+    System.arraycopy(focused, 0, line, 0, position);
+    Arrays.fill(itemAt, 0, position, OVERVIEW_FOCUSED);
+    for (int index = 0; index < following.size() && position + 1 < lineCells; index++) {
+      itemAt[position] = OVERVIEW_BLANK;
+      position++;
+      BrailleWord braille = following.get(index);
+      int length = min(min(braille.size(), perItem), lineCells - position);
+      System.arraycopy(braille.subword(0, length).toByteArray(), 0, line, position, length);
+      Arrays.fill(itemAt, position, position + length, index);
+      position += length;
+    }
+    return Arrays.copyOf(line, position);
+  }
+
   public int getRowsAfterLine() {
     return rowsAfterLine;
   }
@@ -481,13 +605,47 @@ public class CellsContentManager implements CellsContentConsumer {
     if (!pageContentContinues) {
       return isTimedMessageDisplaying() && panDown();
     }
-    return panLines(pageContentRows + 1, /* down= */ true);
+    // The next page starts where the last row ends. The line can be narrower than the rows, so
+    // panning by a number of lines could show part of the page again.
+    DisplayInfoWrapper wrapper = getCurrentDisplayInfoWrapper();
+    ContentHelper helper = wrapper.getContentHelper();
+    int next = helper.pageEnd(rowWidth, rowsAfterLine);
+    if (next <= helper.displayStart() || !wrapper.panTo(next)) {
+      return panLines(pageContentRows + 1, /* down= */ true);
+    }
+    refresh();
+    cellOnDisplayContentChanged();
+    return true;
   }
 
-  /** Pans up a page. Returns {@code false} if the start of the content is already shown. */
+  /**
+   * Pans up a page: to the earliest line whose page still reaches the start of the shown one.
+   * Returns {@code false} if the start of the content is already shown.
+   */
   @CanIgnoreReturnValue
   public boolean panUpPage() {
-    return panLines(rowsAfterLine + 1, /* down= */ false);
+    DisplayInfoWrapper wrapper = getCurrentDisplayInfoWrapper();
+    if (!wrapper.hasDisplayInfo() || rowWidth <= 0) {
+      return panLines(rowsAfterLine + 1, /* down= */ false);
+    }
+    ContentHelper helper = wrapper.getContentHelper();
+    int shownStart = helper.displayStart();
+    int previous = shownStart;
+    boolean moved = false;
+    while (wrapper.panUp()) {
+      moved = true;
+      if (helper.pageEnd(rowWidth, rowsAfterLine) < shownStart) {
+        wrapper.panTo(previous);
+        break;
+      }
+      previous = helper.displayStart();
+    }
+    if (!moved) {
+      return panUp();
+    }
+    refresh();
+    cellOnDisplayContentChanged();
+    return true;
   }
 
   private boolean panLines(int count, boolean down) {
@@ -656,12 +814,17 @@ public class CellsContentManager implements CellsContentConsumer {
       return;
     }
     byte[] toDisplay = pulseUpdate.getOverlay().toByteArray();
-    inputEventListener.displayDots(
-        toDisplay,
-        displayInfoTarget.displayedText(),
+    int[] brailleToText =
         displayInfoTarget.displayedBrailleToTextPositions().stream()
             .mapToInt(Integer::intValue)
-            .toArray());
+            .toArray();
+    if (overviewActive()) {
+      toDisplay = overviewLine(toDisplay);
+      brailleToText = Arrays.copyOf(brailleToText, min(brailleToText.length, overviewFocusedCells));
+    } else {
+      overviewItems = new FollowingItem[0];
+    }
+    inputEventListener.displayDots(toDisplay, displayInfoTarget.displayedText(), brailleToText);
   }
 
   @Nullable
@@ -675,6 +838,18 @@ public class CellsContentManager implements CellsContentConsumer {
       type = TimedMessager.Type.CAPTION;
     }
     return type;
+  }
+
+  /** Whether the shown content continues before the display. */
+  public boolean hasTextBefore() {
+    DisplayInfoWrapper wrapper = getCurrentDisplayInfoWrapper();
+    return wrapper.hasDisplayInfo() && wrapper.getContentHelper().hasTextBefore();
+  }
+
+  /** Whether the shown content continues after the display. */
+  public boolean hasTextAfter() {
+    DisplayInfoWrapper wrapper = getCurrentDisplayInfoWrapper();
+    return wrapper.hasDisplayInfo() && wrapper.getContentHelper().hasTextAfter();
   }
 
   private DisplayInfoWrapper getCurrentDisplayInfoWrapper() {
@@ -743,7 +918,8 @@ public class CellsContentManager implements CellsContentConsumer {
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
           if (context.getString(R.string.pref_bd_word_wrap_key).equals(key)
-              || context.getString(R.string.pref_bd_cursor_dots_key).equals(key)) {
+              || context.getString(R.string.pref_bd_cursor_dots_key).equals(key)
+              || context.getString(R.string.pref_bd_review_cursor_dots_key).equals(key)) {
             preferredWrapStrategy = readingWrapStrategy(lineCells);
             commonDisplayInfoWrapper.retranslate();
             refresh();

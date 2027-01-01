@@ -457,10 +457,17 @@ public class EventFilter {
       } else if (!isCall && (notification != null)) {
         NotificationReader.playOwnNotificationSound(event, notification, dnd);
       }
+      // A call notification that isn't an incoming call yet can be one whose call state turns
+      // ringing just after it, as on OnePlus phones; CallerAnnouncer then takes it as the call's.
+      boolean callBeforeRinging = isCall && !isIncomingCall && (callerAnnouncer != null);
       // Incoming calls are still announced, so that the user hears who is calling.
       if ((notification != null) && !isIncomingCall && !globalVariables.getSpeakNotifications()) {
         LogUtils.d(TAG, "Do not announce notification: disabled in settings");
         NotificationReader.noteUnread(event, notification, Outcome.SPEECH_OFF);
+        if (callBeforeRinging) {
+          callerAnnouncer.onNotIncomingCallEvent(
+              event.getPackageName(), notification, /* spoken= */ false);
+        }
         return;
       }
       // Notifications are read as the notification settings say, Do Not Disturb included, and
@@ -471,7 +478,16 @@ public class EventFilter {
       }
       if ((notification != null) && ((touching && !isIncomingCall) || (dnd && !isCall))) {
         LogUtils.d(TAG, "Do not announce notification: DND is enabled or the screen is touched");
+        if (callBeforeRinging) {
+          callerAnnouncer.onNotIncomingCallEvent(
+              event.getPackageName(), notification, /* spoken= */ false);
+        }
         return;
+      }
+      if (callBeforeRinging) {
+        // Announced below as a call notification.
+        callerAnnouncer.onNotIncomingCallEvent(
+            event.getPackageName(), notification, /* spoken= */ true);
       }
       if ((voiceActionDelegate != null)
           && voiceActionDelegate.isVoiceRecognitionActive()
@@ -567,8 +583,10 @@ public class EventFilter {
     AccessibilityNodeInfoCompat node;
     if (prepared != null) {
       node = prepared.getNode();
-    } else if (touch || TraversalTreeCache.holdsCurrent(focusedNode)) {
-      // A touched item was read from the app as the finger reached it.
+    } else if (touch
+        || canUseBrowseRead(focusedNode, info)
+        || TraversalTreeCache.holdsCurrent(focusedNode)) {
+      // A touched item or a browse destination was read on the way to this action.
       node = focusedNode;
     } else {
       // Read the node again from the app, as after the action. Before the action, the app has no
@@ -631,6 +649,14 @@ public class EventFilter {
     spokenFirst =
         new SpokenFirst(focusedNode, node, saved, spoken, feedback.ttsOutput().orElse(null));
     return true;
+  }
+
+  // If the item already had focus, clearing it before the action can change the node.
+  @VisibleForTesting
+  static boolean canUseBrowseRead(AccessibilityNodeInfoCompat node, FocusActionInfo info) {
+    return info.browseTargetRefreshed
+        && info.sourceAction == FocusActionInfo.LOGICAL_NAVIGATION
+        && !node.isAccessibilityFocused();
   }
 
   /**

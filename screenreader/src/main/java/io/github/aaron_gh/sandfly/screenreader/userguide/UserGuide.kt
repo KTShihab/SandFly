@@ -63,12 +63,7 @@ object UserGuide {
         override fun include(name: String): String? =
           read(context, folders.filter { it != ENGLISH }, name)?.second ?: asset(context, "$ROOT/$API/$name")
 
-        override fun generate(name: String): String? =
-          when (name) {
-            "gestures" -> gestures(context)
-            "keyboard-shortcuts" -> keyboardShortcuts(context, keyComboManager)
-            else -> null
-          }
+        override fun generate(name: String): String? = UserGuide.generate(context, keyComboManager, name)
       }
     val strings =
       GuideMarkdown.Strings(
@@ -126,6 +121,18 @@ object UserGuide {
   // -----------------------------------------------------------------------------------------------
   // Generated lists.
 
+  /**
+   * Returns the list that a `generate` line names, in the language of [context]: `gestures` or
+   * `keyboard-shortcuts`. Null for other names. `UserGuideListsTest` writes the English lists to
+   * docs/user-guide/en/generated/.
+   */
+  internal fun generate(context: Context, keyComboManager: KeyComboManager, name: String): String? =
+    when (name) {
+      "gestures" -> gestures(context)
+      "keyboard-shortcuts" -> keyboardShortcuts(context, keyComboManager)
+      else -> null
+    }
+
   /** The default gestures of each gesture layout, by the groups of the Gestures screen. */
   private fun gestures(context: Context): String {
     val android = "http://schemas.android.com/apk/res/android"
@@ -155,22 +162,32 @@ object UserGuide {
       }
     }
     val unassigned = context.getString(R.string.shortcut_value_unassigned)
-    val text = StringBuilder()
-    for ((layout, nameRes) in
+    val layouts =
       listOf(
         GestureLayout.SANDFLY to R.string.gesture_layout_sandfly,
         GestureLayout.VOICEOVER to R.string.gesture_layout_voiceover,
         GestureLayout.BLACKBERRY to R.string.gesture_layout_blackberry,
-      )) {
+      )
+    fun valueOf(layout: String, gesture: Gesture): String? =
+      (if (layout == GestureLayout.SANDFLY) gesture.sandFlyDefault
+        else GestureLayout.layoutDefault(context, layout, gesture.key))
+        ?.takeIf { it != unassigned }
+    // The names of all the commands at once: naming them one at a time builds the list of commands
+    // for each.
+    val values = LinkedHashSet<String>()
+    for ((layout, _) in layouts) {
+      for (group in groups) for (gesture in group.second) valueOf(layout, gesture)?.let(values::add)
+    }
+    val valueList = values.toList()
+    val labels = valueList.zip(Commands.labels(context, valueList)).toMap()
+    val text = StringBuilder()
+    for ((layout, nameRes) in layouts) {
       text.append("### ").append(cell(context.getString(nameRes))).append(" {#appendix-gestures-").append(layout).append("}\n\n")
       for ((index, group) in groups.withIndex()) {
         val rows =
           group.second.mapNotNull { gesture ->
-            val value =
-              if (layout == GestureLayout.SANDFLY) gesture.sandFlyDefault
-              else GestureLayout.layoutDefault(context, layout, gesture.key)
-            if (value == null || value == unassigned) return@mapNotNull null
-            val command = Commands.label(context, value) ?: return@mapNotNull null
+            val value = valueOf(layout, gesture) ?: return@mapNotNull null
+            val command = labels[value] ?: return@mapNotNull null
             gesture.title to command
           }
         if (rows.isEmpty()) continue

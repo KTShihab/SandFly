@@ -81,6 +81,24 @@ object GuideMarkdown {
   const val CONTENTS_ID = "contents"
 
   private val PAGE_LINK = Regex("""href="#([^"]*)"""")
+  private val FIRST_HEADING = Regex("""<h[1-4][^>]*>(.*?)</h[1-4]>""", RegexOption.DOT_MATCHES_ALL)
+  private val HTML_TAG = Regex("""<[^>]*>""")
+
+  /**
+   * Returns the text of the first heading of [page], a page from [render], which the page opens
+   * with: the guide's title, or the heading of a section page. Null if it has none.
+   */
+  fun firstHeading(page: String): String? {
+    val inner = FIRST_HEADING.find(page)?.groupValues?.get(1) ?: return null
+    return inner
+      .replace(HTML_TAG, "")
+      .replace("&lt;", "<")
+      .replace("&gt;", ">")
+      .replace("&quot;", "\"")
+      .replace("&amp;", "&")
+      .trim()
+      .ifEmpty { null }
+  }
 
   /**
    * Returns the page for [chapters], in order. With [section], the ID of a heading, the page has
@@ -225,16 +243,26 @@ object GuideMarkdown {
   /**
    * Returns [chapter] with its `include` and `generate` lines replaced, and its headings with IDs:
    * included documents get IDs made from their headings, prefixed with the name of the document.
+   * The first line after a `generate` line that links to the same list in `generated/`, for
+   * reading the guide on GitHub, is left out.
    */
   private fun expand(chapter: Chapter, sources: Sources, includedBy: Map<String, String>): Document {
     val lines = mutableListOf<String>()
     var inFence = false
+    // The name of the list that the last `generate` line inserted, until the next line with text.
+    var generated: String? = null
     for (line in chapter.text.lines()) {
       if (FENCE.containsMatchIn(line)) inFence = !inFence
       val directive = if (inFence) null else DIRECTIVE.matchEntire(line)
+      if (directive == null && generated != null && line.isNotBlank()) {
+        val linksToList = line.contains("generated/$generated.md)")
+        generated = null
+        if (linksToList) continue
+      }
       when {
         directive == null -> lines += line
         directive.groupValues[1] == "generate" -> {
+          generated = directive.groupValues[2]
           val text = sources.generate(directive.groupValues[2]) ?: continue
           lines += ""
           lines += text.lines()

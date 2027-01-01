@@ -133,6 +133,7 @@ object SettingsGuideSections : SettingsHelp.Provider {
       // Navigation.
       "$SANDFLY.preference.base.NavigationPrefFragment" to "reading-navigation-settings",
       "$SANDFLY.placemarkers.PlaceMarkersFragment" to "reading-place-markers-manage",
+      "$SANDFLY.appwidgets.AppWidgetsFragment" to "reading-app-widgets",
       "$SANDFLY.screengrid.ScreenGridFragment" to "touch-screen-grid-settings",
       "$SANDFLY.screengrid.ScreenGridPointsFragment" to "touch-screen-grid-saved-points",
       "$SANDFLY.placemarkers.PlaceMarkerScreenFragment" to "reading-place-markers-manage",
@@ -208,6 +209,9 @@ object SettingsGuideSections : SettingsHelp.Provider {
       "$SANDFLY.textrecognition.TextRecognitionModelsFragment" to "descriptions-text-models",
       // NVDA Remote.
       "$SANDFLY.nvdaremote.NvdaRemoteFragment" to "nvda-remote",
+      "$SANDFLY.nvdaremote.GestureKeysFragment" to "nvda-remote-gesture-keys",
+      "$SANDFLY.nvdaremote.ConnectionProfilesFragment" to "nvda-remote-profiles",
+      "$SANDFLY.nvdaremote.ConnectionProfileFragment" to "nvda-remote-profiles",
       // Scripts and custom labels.
       "$SANDFLY.scripting.ScriptsFragment" to "scripts",
       "$SANDFLY.scripting.ScriptSourcesFragment" to "scripts-sources",

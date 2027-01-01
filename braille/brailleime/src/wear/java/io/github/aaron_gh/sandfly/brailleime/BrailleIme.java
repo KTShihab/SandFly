@@ -18,6 +18,7 @@ package io.github.aaron_gh.sandfly.brailleime;
 
 import android.content.Context;
 import io.github.aaron_gh.sandfly.braille.interfaces.BrailleDisplayForBrailleIme;
+import io.github.aaron_gh.sandfly.braille.interfaces.BrailleImeForBrailleDisplay;
 import io.github.aaron_gh.sandfly.braille.interfaces.SandFlyForBrailleCommon;
 import io.github.aaron_gh.sandfly.braille.interfaces.SandFlyForBrailleIme;
 
@@ -34,5 +35,17 @@ public class BrailleIme {
 
   public static void shutdown() {
     // Stub
+  }
+
+  public static BrailleImeForBrailleDisplay accessibilityTypingForBrailleDisplay() {
+    return null;
+  }
+
+  public static final int TYPING_NONE = 0;
+  public static final int TYPING_FROM_SCREEN = 1;
+  public static final int TYPING_FROM_DISPLAY = 2;
+
+  public static int accessibilityTypingInput(long eventTime) {
+    return TYPING_NONE;
   }
 }

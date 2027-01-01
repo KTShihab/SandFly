@@ -16,6 +16,8 @@
 
 package io.github.aaron_gh.sandfly.braille.interfaces;
 
+import android.app.Activity;
+import java.util.function.Consumer;
 import android.graphics.Region;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -146,6 +148,25 @@ public interface SandFlyForBrailleIme {
   void toggleDictation();
 
   /**
+   * Runs the screen reader command saved as {@code value}, as a gesture given that command would.
+   * Returns whether it ran.
+   */
+  default boolean runCommand(String value) {
+    return false;
+  }
+
+  /**
+   * Asks for a screen reader command in lists shown over {@code activity}, its group first, and
+   * gives the value of the one chosen to {@code then}.
+   */
+  default void chooseCommand(Activity activity, Consumer<String> then) {}
+
+  /** The name of the screen reader command saved as {@code value}, or {@code value}. */
+  default String commandLabel(String value) {
+    return value;
+  }
+
+  /**
    * Returns the labels of the autocomplete suggestions that the app shows for the field being
    * edited, such as a dropdown list or a list of contacts filtered by the text, in order. Empty
    * when it shows none.
@@ -187,5 +208,28 @@ public interface SandFlyForBrailleIme {
    */
   default boolean typeWordSuggestion(InputConnection connection, String word) {
     return false;
+  }
+
+  /**
+   * Where the text before the cursor of {@code connection} ends with an abbreviation of the
+   * Abbreviations list and {@code ending}, the space or new line just typed, puts the text of the
+   * abbreviation in its place, followed by {@code ending}, an edit that the screen reader doesn't
+   * speak. Not in the fields of {@code editorInfo} that take no word suggestions. Returns the text
+   * put in place of the abbreviation, to be spoken, or null where nothing was expanded.
+   */
+  @Nullable
+  default String expandAbbreviation(
+      InputConnection connection, EditorInfo editorInfo, char ending) {
+    return null;
+  }
+
+  /**
+   * Puts back the abbreviation last expanded by {@link #expandAbbreviation}, with the character
+   * that expanded it, where the cursor of {@code connection} is still at the end of its expansion.
+   * Returns what to speak, such as "td, expansion undone", or null where nothing was put back.
+   */
+  @Nullable
+  default String undoAbbreviationExpansion(InputConnection connection) {
+    return null;
   }
 }

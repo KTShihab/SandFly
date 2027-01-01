@@ -115,10 +115,12 @@ import io.github.aaron_gh.sandfly.brailleime.settings.BrailleImeGestureCommandAc
 import io.github.aaron_gh.sandfly.brailleime.settings.BrailleImePreferencesActivity;
 import io.github.aaron_gh.sandfly.brailleime.tutorial.TutorialView.TutorialCallback;
 import io.github.aaron_gh.sandfly.brailleime.tutorial.TutorialView.TutorialState.State;
+import io.github.aaron_gh.sandfly.utils.input.AccessibilityTextInput;
 import io.github.aaron_gh.sandfly.utils.math.NemethReader;
 import io.github.aaron_gh.sandfly.utils.OwnKeyboards;
 import io.github.aaron_gh.sandfly.utils.Performance;
 import io.github.aaron_gh.sandfly.utils.output.FeedbackController;
+import io.github.aaron_gh.sandfly.utils.output.LanguageSwitch;
 import io.github.aaron_gh.sandfly.utils.AccessibilityServiceCompatUtils.Constants;
 import io.github.aaron_gh.sandfly.utils.SharedPreferencesUtils;
 import io.github.aaron_gh.sandfly.utils.monitor.RecentUserInput;
@@ -358,6 +360,9 @@ public class BrailleIme extends InputMethodService {
       };
   // Set while the Switch to next braille table gesture changes the language, which it says itself.
   private boolean switchingBrailleTable;
+
+  /** Whether the keyboard is shown in a field, so that keyboard echo is in the table's language. */
+  private boolean typingInField;
   private int orientation;
   private boolean isVisible;
   private boolean activeSoundPlayed;
@@ -367,6 +372,8 @@ public class BrailleIme extends InputMethodService {
   public interface OrientationSensitive {
     void onOrientationChanged(int orientation, Size screenSize);
   }
+
+  @Nullable private static AccessibilityBrailleTyping accessibilityTyping;
 
   /** TalkBack invokes this to provide us with the SandFlyForBrailleIme instance. */
   public static void initialize(
@@ -390,6 +397,61 @@ public class BrailleIme extends InputMethodService {
     BrailleImePreferencesActivity.initialize(sandFlyForBrailleIme);
     BrailleImeGestureCommandActivity.initialize(sandFlyForBrailleIme);
     Utils.setComponentEnabled(context, Constants.BRAILLE_KEYBOARD, true);
+    if (accessibilityTyping != null) {
+      accessibilityTyping.shutdown();
+      accessibilityTyping = null;
+    }
+    if (AccessibilityTextInput.isSupported()
+        && sandFlyForBrailleIme != null
+        && sandFlyForBrailleCommon != null
+        && brailleDisplayForBrailleIme != null) {
+      accessibilityTyping =
+          new AccessibilityBrailleTyping(
+              context,
+              sandFlyForBrailleIme,
+              brailleDisplayForBrailleIme,
+              new FeedbackManager(sandFlyForBrailleCommon.getFeedBackController()));
+    }
+  }
+
+  /**
+   * Typing from a braille display into the focused field without this keyboard (Android 13+), or
+   * null.
+   */
+  @Nullable
+  public static BrailleImeForBrailleDisplay accessibilityTypingForBrailleDisplay() {
+    return accessibilityTyping;
+  }
+
+  /**
+   * Braille typed on a braille display or on the screen, into the focused field without this
+   * keyboard (Android 13+), or null.
+   */
+  @Nullable
+  public static AccessibilityBrailleTyping accessibilityTyping() {
+    return accessibilityTyping;
+  }
+
+  /** Text change at a time with no braille typed without this keyboard just before. */
+  public static final int TYPING_NONE = 0;
+
+  /** Text change from braille typed on the screen without this keyboard. */
+  public static final int TYPING_FROM_SCREEN = 1;
+
+  /** Text change from braille typed on a braille display without this keyboard. */
+  public static final int TYPING_FROM_DISPLAY = 2;
+
+  /**
+   * Where the text change at {@code eventTime} comes from, when braille was typed without this
+   * keyboard just before it: {@link #TYPING_FROM_SCREEN}, {@link #TYPING_FROM_DISPLAY} or {@link
+   * #TYPING_NONE}.
+   */
+  public static int accessibilityTypingInput(long eventTime) {
+    AccessibilityBrailleTyping typing = accessibilityTyping;
+    if (typing == null || !typing.isRecentEdit(eventTime)) {
+      return TYPING_NONE;
+    }
+    return typing.isLastEditFromScreen() ? TYPING_FROM_SCREEN : TYPING_FROM_DISPLAY;
   }
 
   /** SandFly's sound and vibration feedback, or null before SandFly starts the keyboard. */
@@ -402,6 +464,10 @@ public class BrailleIme extends InputMethodService {
   /** Releases what {@link #initialize} started, when TalkBack shuts down. */
   public static void shutdown() {
     HeldOrientationTracker.stop();
+    if (accessibilityTyping != null) {
+      accessibilityTyping.shutdown();
+      accessibilityTyping = null;
+    }
   }
 
   @Override
@@ -507,6 +573,8 @@ public class BrailleIme extends InputMethodService {
       if (shown) {
         returnToPreviousKeyboardOnFinishInput = true;
         useSubtypeOfTable();
+        typingInField = true;
+        followTypingLanguage();
         // Into or out of a field that takes braille cells: type cells there, text elsewhere.
         if (editBuffer != null && takesBrailleCells(info) != editBufferForCells) {
           editBuffer.commit(getImeConnection());
@@ -657,6 +725,8 @@ public class BrailleIme extends InputMethodService {
     super.onFinishInputView(finishingInput);
     // Of the teardown methods, this is the most reliable, so we use it to deactivate.
     BrailleImeLog.d(TAG, "onFinishInputView");
+    typingInField = false;
+    LanguageSwitch.clearKeyboardLanguage(this);
     playActiveSound(false);
     dismissDialogs();
     if (!keyboardView.isViewContainerCreated()) {
@@ -696,6 +766,8 @@ public class BrailleIme extends InputMethodService {
     super.onDestroy();
     BrailleImeLog.d(TAG, "onDestroy");
     cancelRestoreAfterSystem();
+    typingInField = false;
+    LanguageSwitch.clearKeyboardLanguage(this);
     instance = null;
     mainHandler.removeCallbacks(returnToPreviousKeyboardAfterFinishInput);
     escapeReminder.cancelTimer();
@@ -761,6 +833,8 @@ public class BrailleIme extends InputMethodService {
             sandFlyForBrailleIme,
             feedbackManager);
     brailleImeGestureController = new BrailleImeGestureController(BrailleIme.this, brailleImeActor);
+    brailleImeGestureController.setCommandRunner(
+        value -> sandFlyForBrailleIme != null && sandFlyForBrailleIme.runCommand(value));
     return true;
   }
 
@@ -921,7 +995,7 @@ public class BrailleIme extends InputMethodService {
    */
   private boolean editBufferForCells;
 
-  private static boolean takesBrailleCells(@Nullable EditorInfo info) {
+  static boolean takesBrailleCells(@Nullable EditorInfo info) {
     return info != null
         && info.privateImeOptions != null
         && info.privateImeOptions.contains(NemethReader.BRAILLE_CELLS_IME_OPTION);
@@ -2000,6 +2074,15 @@ public class BrailleIme extends InputMethodService {
     }
   }
 
+  /**
+   * Gives speech the language of the braille table in use, which keyboard echo is said in where
+   * speech has a voice for it. A table of no language, such as Unicode braille, gives none.
+   */
+  private void followTypingLanguage() {
+    Code code = BrailleUserPreferences.readCurrentActiveInputCodeAndCorrect(this);
+    LanguageSwitch.setKeyboardLanguage(this, code.hasNoLanguage() ? null : code.getLocale());
+  }
+
   /** Whether the language tag {@code tag} is the language of the braille table {@code code}. */
   private static boolean isLanguageOf(String tag, Code code) {
     if (tag.isEmpty() || code.getLocale() == null) {
@@ -2470,6 +2553,9 @@ public class BrailleIme extends InputMethodService {
             }
             refreshEditBufferAndBrailleDisplay();
             useSubtypeOfTable();
+            if (typingInField) {
+              followTypingLanguage();
+            }
           } else if (key.equals(getString(R.string.pref_brailleime_layout_mode))) {
             // A slate layout, or back from one.
             if (keyboardView != null && keyboardView.isInputViewCreated()) {
@@ -2747,9 +2833,28 @@ public class BrailleIme extends InputMethodService {
         public boolean moveTextFieldCursor(int toIndex) {
           boolean result = editBuffer.moveTextFieldCursor(getImeConnection(), toIndex);
           if (result) {
+            speakCharacterAtRouting(toIndex);
             showOnBrailleDisplay();
           }
           return result;
+        }
+
+        /** Speaks the character that a routing key moved the cursor to, when turned on. */
+        private void speakCharacterAtRouting(int index) {
+          if (!BrailleUserPreferences.readSpeakCharacterAtRouting(BrailleIme.this)
+              || BrailleCommonUtils.isPasswordField(getCurrentInputEditorInfo())
+              || getCurrentInputConnection() == null) {
+            return;
+          }
+          String text = EditBufferUtils.getTextFieldText(getCurrentInputConnection());
+          if (index < 0 || index >= text.length()) {
+            return;
+          }
+          int end = index + Character.charCount(text.codePointAt(index));
+          EditBufferUtils.speak(
+              BrailleIme.this,
+              BrailleCommonSandFlySpeaker.getInstance(),
+              text.substring(index, end));
         }
 
         @Override

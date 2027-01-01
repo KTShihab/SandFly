@@ -15,7 +15,7 @@ You make macros in **Macros** in SandFly settings, by adding steps or by recordi
 
 To make the steps by doing them instead, see [](#macros-record).
 
-To make a macro that runs only in the app in front, open the SandFly menu and choose **Add macro for this app**, or run the command of the same name. SandFly opens the list of the macros of that app in **Macros** and asks for the name of the new macro. The item isn't shown on the lock screen or while SandFly is in front.
+To make a macro that runs only in the app in front, open the SandFly menu and choose **Add macro for this app**, or run the command of the same name. SandFly opens the list of the macros of that app in **Macros** and asks for the name of the new macro. The item isn't shown on the lock screen or while SandFly is in front. **Add macro** in the **Macros** category of the screen of an app in **Gestures** > **Gestures in apps** does the same for that app; see [](#gestures-in-apps).
 
 ### The Macros screen {#macros-screen}
 
@@ -33,6 +33,8 @@ The **Macros** screen has:
 - **Apps**: each app that has macros, with the number of its macros. Choose an app to open its list.
 
 The list of an app has **Add macro**, **Add folder**, **Export to file**, the folders of the macros of that app, and its macros that aren't in a folder.
+
+Each macro in a list has the accessibility actions **Move up**, **Move down**, **Move to top**, **Move to bottom** and **Move before…**, which move it in that list. **Move before…** lists the other macros of the list and moves the macro right before the one you choose. A moved macro goes right before or after the macro it passes, also in the **Actions** menu, the menu of its folder and the **Macros** category of **Commands**.
 
 Macros are also saved in settings backups. See [](#profiles).
 

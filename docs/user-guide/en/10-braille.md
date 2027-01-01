@@ -6,6 +6,7 @@ To open the braille settings, go to **Braille** in SandFly settings. The screen 
 
 - **Braille display**: see [](#braille-displays).
 - **Braille keyboard**: see [](#braille-keyboard). If the device can't track five or more fingers at once, the item is unavailable, with the summary "Your device doesn’t support braille keyboard", unless a braille display is connected.
+- **Braille notes**: see [](#braille-notes).
 - **Braille commands**: see [](#braille-commands).
 - **Braille dictionary** and **Symbol dictionary**: see [](#braille-dictionaries).
 
@@ -82,6 +83,8 @@ Holding dots 5 and 6 and swiping moves through the autocomplete suggestions of t
 
 Each gesture with held dots also works with the matching dots of the other hand, such as dots 1, 2 and 3 for dots 4, 5 and 6. A swipe counts when it goes up to about 35 degrees off the horizontal or vertical.
 
+One to three dots count as held when they stay down, with no finger added or lifted, for the time set in **Braille** > **Braille keyboard** > **Dot hold delay**, from 250 ms to 1500 ms. Held dots vibrate and type nothing. With a shorter delay, gestures with held dots start sooner, but a dot that you press for longer than the delay is held instead of typed. The default, **System default**, is the **Touch & hold delay** of Android's accessibility settings.
+
 The three-finger swipe up opens **Braille keyboard options**: **Switch to next language**, **Switch to** contracted or uncontracted **braille**, **Update dot positions**, **Review gestures**, **Open tutorial** and **Settings**.
 
 In fields with no action of their own or a send action, such as the message fields of Telegram, WhatsApp and Messages, Submit text presses the send button next to the field, and, with **Keep the keyboard open after sending** on, the braille keyboard stays open for the next message. In other fields, or when there is no send button, Submit text carries out the action of the field, such as search or next, or presses Enter, and hides the braille keyboard, so that focus can move on.
@@ -96,7 +99,14 @@ When you swipe to another control before the braille keyboard opens, SandFly mov
 4. For **Change gesture**, the braille keyboard opens. Perform the new gesture, then perform it again to confirm. To cancel, swipe down with two fingers.
 5. A dialog offers the mirrored gesture for the action too. Choose **Use mirrored gesture** or **Skip**.
 
-If the gesture runs another action, SandFly announces the action; perform the gesture again to replace it. **Reset all gestures** gives every action its default gesture back.
+If the gesture runs another action, SandFly announces the action; perform the gesture again to replace it. **Reset all gestures** gives every action its default gesture back, and takes the SandFly commands off the gestures.
+
+Any swipe of one to four fingers, or swipe of one to three fingers while holding dots of the other hand, can also run any SandFly command, on the braille keyboard and on braille commands. Give a command a gesture in either place:
+
+- **Braille** > **Braille keyboard** > **Gestures** > **SandFly commands**: choose **Add command**, choose the command, then perform the gesture twice. Choose a command in the list to change its gesture or command, or to remove it.
+- **Commands** > a command > **Braille gestures**: choose **Add braille gesture** and perform the gesture on braille commands, which open for it. See [](#commands).
+
+A gesture given a command no longer runs the braille keyboard action it had. With a slate layout or **Build cells one dot at a time** on, the one-handed gestures have commands of their own.
 
 #### Update dot positions {#braille-keyboard-dot-positions}
 
@@ -155,7 +165,7 @@ Widths that together cover the whole width or the whole height of the keyboard a
 - **Preferred typing language**: the table that the keyboard starts with.
 - **Preferred braille grade**: **Contracted braille** or **Uncontracted braille**. The default is uncontracted.
 
-To change to the next language while you type, hold dots 4, 5 and 6 and swipe down. SandFly turns contracted braille on or off as it was when you last used that language, and announces the language and the grade. Speech changes to your first voice profile in that language, if you have one, and back to **SandFly default** when the new language has none. Unicode braille keeps the voice in use. See [](#speech).
+To change to the next language while you type, hold dots 4, 5 and 6 and swipe down. SandFly turns contracted braille on or off as it was when you last used that language, and announces the language and the grade. Speech changes to your first voice profile in that language, if you have one, and back to **SandFly default** when the new language has none. Unicode braille keeps the voice in use. See [](#speech). Keyboard echo of the characters that you type and delete is read in the voice of the table's language, when the language is in **Speech** > **Voices by language** and **Switch language automatically** is on. See [](#speech-voices-by-language).
 
 **Braille** > **Braille keyboard** > **Languages** > **Imported tables** lists liblouis braille tables that you imported from files, and the files they include. Each table is a language of the braille keyboard and braille displays.
 
@@ -216,6 +226,14 @@ When the number of suggestions changes while you type, SandFly announces it, suc
 
 SandFly takes as suggestions a popup window over the app, such as a dropdown list, or else the first list after the text field in its window. Only the suggestions on the screen can be reached; the number announced can include ones further down the list. To change the gestures, go to **Braille** > **Braille keyboard** > **Gestures** > **Basic controls**.
 
+#### Abbreviations {#braille-keyboard-abbreviations}
+
+With **Braille** > **Braille keyboard** > **Expand abbreviations** on, a space or new line typed after an abbreviation puts the text it stands for in its place, and SandFly says the text. The abbreviation is compared with the text that the braille was translated to, not with the cells, so it works in uncontracted and contracted braille with any braille table. Punctuation can come between: almt. followed by a space types the text followed by ". ". **Expand abbreviations** is off by default.
+
+To undo an expansion, swipe left, the default delete gesture, straight after it. The abbreviation comes back as typed, with the space or new line, and SandFly says "almt, expansion undone". **Submit text** leaves an abbreviation at the end of the text as typed.
+
+**Braille** > **Braille keyboard** > **Abbreviations** opens the list of abbreviations of the SandFly keyboard, also in **Typing** > **Physical keyboard** > **Abbreviations**: the abbreviations that you add there work with both keyboards. They expand as on the SandFly keyboard, including the rules for capitals; see [](#keyboards-abbreviations). The UEB contractions of the SandFly keyboard aren't used, as the braille tables have their own. Abbreviations aren't used in password, email address, web address and number fields, nor in fields marked for no suggestions.
+
 #### Other braille keyboard settings {#braille-keyboard-settings}
 
 In **Braille** > **Braille keyboard**:
@@ -228,6 +246,8 @@ In **Braille** > **Braille keyboard**:
 - **Announce autocomplete suggestions**: announces the number of autocomplete suggestions of the app when it changes. On by default. See [](#braille-keyboard-suggestions).
 - **Word suggestions**: the autocomplete suggestion gestures go through corrections and longer words for the word typed where the app shows no suggestions. Off by default. See [](#braille-keyboard-suggestions).
 - **Next word suggestions**: with **Word suggestions** on, the gestures go through the words likely to come next after a word and a space. Off by default. See [](#braille-keyboard-suggestions).
+- **Expand abbreviations**: a space or new line after an abbreviation of **Abbreviations** puts the text it stands for in its place. Off by default. See [](#braille-keyboard-abbreviations).
+- **Abbreviations**: the abbreviations and the text each stands for, the same list as in **Typing** > **Physical keyboard**. See [](#braille-keyboard-abbreviations).
 - **Return to the previous keyboard**: when you hide the braille keyboard with **Hide keyboard**, or leave its text field, SandFly changes back to the keyboard you used before it. **Switch to next keyboard** changes back to it too. Submit text, turning the screen off and rotating the screen don't change the keyboard. Open the braille keyboard again with **Switch to braille keyboard**. It doesn't apply while a braille display is connected. Off by default.
 - **Capitalize sentences**: types the first letter of a sentence as a capital, at the start of a field, after a new line, and after a full stop, question mark or exclamation mark followed by a space. It doesn't change password, email address, web address or number fields. Off by default.
 
@@ -237,7 +257,7 @@ While the braille keyboard is shown, gestures run only commands that open no win
 
 ### Braille commands {#braille-commands}
 
-Braille commands let you run SandFly commands by typing braille cells on the screen, as on the braille keyboard. From braille commands you can also search for an app by name, find text on the screen, and change to the braille keyboard. Braille commands require Android 11 or later, and aren't available on watches.
+Braille commands let you run SandFly commands by typing braille cells on the screen, as on the braille keyboard. From braille commands you can also search for an app by name, find text on the screen, and type in text fields. Braille commands require Android 11 or later, and aren't available on watches.
 
 #### Use braille commands {#braille-commands-use}
 
@@ -250,7 +270,13 @@ A chime plays, and SandFly announces "Braille commands", with the name of the br
 
 Braille commands stay open after each command, until you swipe down with two fingers or the screen turns off. A command that opens a menu or dialog of SandFly over them closes them. They don't show over the lock screen.
 
-Hold dots 4, 5 and 6 and swipe left to change to the next mode: from braille commands to app search, then to the braille keyboard when a text field is being edited, otherwise back to braille commands. When you open a text field from braille commands, the braille keyboard opens, and braille commands show again when it closes.
+Hold dots 4, 5 and 6 and swipe left to change to the next mode: from braille commands to app search, then to typing when a text field is being edited, otherwise back to braille commands.
+
+On Android 13 and later, the dots stay on the screen for typing. When a text field takes input, such as after you activate it with dots 3 6, SandFly announces "Typing", and cells type in the field with the braille table and grade of the braille keyboard. The gestures are those of the braille keyboard, and gestures given SandFly commands run them; see [](#braille-keyboard-gestures). When the field no longer takes input, braille commands show again. Other on-screen keyboards stay hidden while the dots show, and the keyboard in use doesn't change.
+
+On Android 12 and earlier, typing changes to the braille keyboard, and braille commands show again when it closes.
+
+In braille commands, swipe right and left move to the next and previous item, swipe up and down move by the reading control, three-finger swipes right and left choose the reading control, and the three-finger swipe up opens the SandFly menu, following the braille keyboard gestures for space, delete, the cursor, granularity and options.
 
 The default cells are the Space chords of a braille display without Space, so a cell runs what Space with the same dots runs on a display. See [](#braille-displays-commands). The default cells are:
 
@@ -310,6 +336,18 @@ App search closes after 15 seconds without a touch. To open app search directly,
 
 **Find text** goes on from the top of the screen when it reaches the bottom, and SandFly announces "Wrapped". **Find next text** and **Find previous text** look for the same text again, after or before the focused item, without wrapping. When no text has been found yet, they start as **Find text** does. Swipe down with two fingers to leave without finding. SandFly keeps the text until braille commands close.
 
+#### Type a command {#braille-commands-command-line}
+
+**Type a command in braille**, in the **System actions** group of **Commands**, runs a voice command typed in braille. It has no gesture by default, and you can give it a braille cell. See [](#braille-commands-cells).
+
+1. Run **Type a command in braille**. SandFly announces "Type a command".
+2. Type the command in uncontracted braille, such as "call Anna" or the name of a macro. Swipe right for a space, swipe left to delete, and swipe left with two fingers to clear. Hold dots 4, 5 and 6 and swipe down to change to the next braille keyboard language, which clears the text typed so far.
+3. Swipe up or right with two fingers. The command runs as the same words said as a voice command do. See [](#voice-commands-typed).
+
+Swipe up with one finger for the command typed before, and again for older ones, and swipe down for newer ones. SandFly keeps the last 20 commands typed in braille or on a keyboard until SandFly stops.
+
+Swipe down with two fingers to close without running a command, and SandFly announces "Command entry closed". When you started from braille commands, braille commands show again instead, also after the command runs. The command line closes after 15 seconds without a touch.
+
 #### Change the cells {#braille-commands-cells}
 
 Go to **Braille** > **Braille commands**. The screen lists each cell with its command, such as "Dots 1 2 5: Home".
@@ -334,6 +372,8 @@ The commands **Choose braille command profile**, **Next braille command profile*
 ### Braille displays {#braille-displays}
 
 SandFly shows text on refreshable braille displays and takes commands and typing from their keys. It supports displays connected through Bluetooth or USB, and displays provided by other apps.
+
+On Android 13 and later, what you type on the display goes into the focused text field with any keyboard in use, and connecting a display doesn't change the keyboard. On Android 12 and earlier, typing on the display needs the braille keyboard, and SandFly changes to it when a display connects.
 
 #### Connect a braille display {#braille-displays-connect}
 
@@ -378,19 +418,106 @@ In **Braille** > **Braille display**, the **Languages and commands** group has:
 The **General** group has:
 
 - **Auto-connect**: see [](#braille-displays-connect).
-- **Hide the on-screen keyboard**: keeps other on-screen keyboards hidden while a braille display is connected. The braille keyboard still shows its strip, since typing on the display goes into text fields through it. Off by default.
+- **Hide the on-screen keyboard**: keeps other on-screen keyboards hidden while a braille display is connected. On Android 12 and earlier, the braille keyboard still shows its strip, since typing on the display goes into text fields through it. Off by default.
 - **Show speech on the braille display**: the display shows what SandFly speaks instead of the focused item, also while speech is turned off. Speech queued within 2 seconds is added to what is shown; other speech replaces it. Text fields still show their text while you type in them. The command **Show speech on the braille display on or off**, in the **Braille** group of **Commands**, turns it on and off. Off by default.
+- **Braille follows**: what the braille focus, the item that the display shows, moves with. See [](#braille-displays-object-navigation).
+- **Turn off speech while a braille display is connected**: SandFly speech turns off when a display connects, and on again when it disconnects, unless you turned speech on meanwhile. Off by default.
+- **Lock touch while a braille display is connected**: touch locks when a display connects and unlocks when it disconnects, on Android 13 and later; see [](#touch-lock). The **Lock or unlock touch** command and both volume keys unlock it until the display connects again. Off by default.
+- **Build cells one dot at a time**: each press of dot keys adds its dots to a cell, or takes them away when pressed again, and SandFly says the dots, such as "Dots 1 4". Space types the cell. Dot 7 clears a cell being built; with no dots, dot 7 deletes and dot 8 presses Enter as usual. Space with dots runs its command as usual. Off by default.
+- **Speak the character at the routing key**: in a text field, a routing key speaks the character that it moves the cursor to. Off by default; password fields are never spoken.
+- **Item overview**: see [](#braille-displays-item-overview).
 - **Show following items on multi-line displays** and **Dot Pad graphic area**: see [](#braille-displays-multi-line).
 - **Auto-scroll**: advances the display at a set speed. Press Space with dots 1, 2, 4, 5 and 6 to turn it on or off, and dot 4 or dot 1 to make the duration longer or shorter. **Automatically adjust display duration** changes the duration with the length of the text, and **Default display duration** sets it.
 - **Displays from other apps**: see [](#braille-displays-other-apps).
 - **Apps that use the braille display**: see [](#braille-display-for-apps).
-- **Advanced settings**: **Reverse pan up and pan down buttons**, **Show braille output on screen**, **Message duration** (**Short**, **Medium**, **Long** or **Until dismissed**, which keeps a message on the display until you press a key), **Cursor blinks every** (from **Never** to 2 seconds; the default is 0.75 seconds), **Word wrap**, on by default, which ends a line before a word that doesn't fit, and when off fills the display, with the rest of the word on the next line (text fields always keep words whole), **Cursor dots** (**Dots 7 and 8**, **Dot 8** or **All dots**), **Show cursor on non-editable items** (on by default), **Show device messages**, which shows messages such as notifications and incoming calls on the display, and **Save device messages**, which keeps a list of them to open with Space and dots 1, 3, 4, 5 and 6.
+- **Advanced settings**: **Reverse pan up and pan down buttons**, **Show braille output on screen**, **Message duration** (**Short**, **Medium**, **Long** or **Until dismissed**, which keeps a message on the display until you press a key), **Cursor blinks every** (from **Never** to 2 seconds; the default is 0.75 seconds), **Status cell** (see [](#braille-displays-status-cell)), **Word wrap**, on by default, which ends a line before a word that doesn't fit, and when off fills the display, with the rest of the word on the next line (text fields always keep words whole), **Cursor dots** (**Dots 7 and 8**, **Dot 8** or **All dots**), **Review cursor dots**, the same choices for the review cursor when **Braille follows** is **Review cursor** (**All dots** by default), **Show cursor on non-editable items** (on by default), **Show device messages**, which shows messages such as notifications and incoming calls on the display, and **Save device messages**, which keeps a list of them to open with Space and dots 1, 3, 4, 5 and 6.
 
 The **Navigate to braille display settings** command, in the **Braille** group of **Commands**, opens these settings. The keyboard shortcuts **Switch between contracted (grade 2) and uncontracted (grade 1)** and **Show or hide on-screen braille for connected braille displays** change the braille grade and **Show braille output on screen** from a physical keyboard. See [](#appendix-keyboard-shortcuts).
 
+#### Item overview {#braille-displays-item-overview}
+
+**Item overview** shows the focused item and the items after it on the braille line, each in the number of cells that you choose, from **6 cells per item** to **20 cells per item**, with a blank cell between items. Panning moves to the previous or next item. A routing key on another item moves focus to it; held, it touches and holds the item. Text fields and messages show as usual. Multi-line displays show the following items on their rows instead. **Turn item overview on or off**, in the **Braille settings** group of braille display commands, turns it on with the last number of cells; it has no keys until you assign them. Off by default.
+
+#### Status cell {#braille-displays-status-cell}
+
+**Status cell**, in **Advanced settings**, shows the state of SandFly in one cell: **Left end** or **Right end** of the braille line, which then has one cell less for text. On a display with status cells, SandFly uses the first status cell instead. On a multi-line display, the status cell is on the first row. Its dots:
+
+| Dot | Meaning |
+| --- | --- |
+| 1 | More text before: panning back shows more of the item |
+| 4 | More text after: panning forward shows more of the item |
+| 2 | Browse mode is on |
+| 5 | Contracted braille |
+| 7 | SandFly speech is off |
+| 8 | Control, Alt or Shift is on for the next key |
+
+The routing key of the status cell speaks what its dots mean.
+
+**Split braille**, in **Advanced settings**, shows other text on part of the display while the rest shows the screen: **Speech**, what SandFly speaks, or **Live Caption**, the end of Live Caption's captions as they change. It takes the right half of the braille line, after a cell with dots 4 5 6 8, or the last row of a multi-line display. A routing key on it shows the next part of the text, and after the end, its start. Off by default.
+
+#### Braille focus and object navigation {#braille-displays-object-navigation}
+
+The object navigation commands move through the items as the app arranges them, including containers that SandFly focus otherwise skips: **Move to previous object** (Space with dots 1 7), **Move to next object** (Space with dots 4 7), **Move to containing object** (Space with dots 3 7) and **Move to first contained object** (Space with dots 6 7). A container without text shows as "Group" with its number of items.
+
+**Braille follows**, in **Braille display** settings, sets what the braille focus moves with:
+
+- **SandFly focus**, the default: the display shows SandFly focus, and the object navigation commands move SandFly focus.
+- **Review cursor**: the display shows the line of the review cursor, with the cursor on its character; see [](#keyboards-review-cursor). Previous and next item or line move it by line, Space with dots 2 and 5 by word, Space with dots 3 and 6 by character, and Space with dots 1 2 3 and 4 5 6 to the top and bottom. A routing key moves it to that character, and dot 8 clicks there. Panning past the end of the line goes on to the next line. When SandFly focus moves, the review cursor starts again there. Text fields still show their text while you type in them.
+- **Object navigation**: the object navigation commands move the braille focus without moving SandFly focus. When SandFly focus moves, the braille focus moves to it.
+- **Nothing**: the braille focus moves only with braille display commands. It starts where SandFly focus is; touch, gestures and speech commands move SandFly focus without changing the display. **Previous item**, **Next item**, panning past an item and routing keys on other items move the braille focus.
+
+While the braille focus is apart from SandFly focus, dot 8 activates the item that the display shows, and **Touch and hold current item** touches and holds it. **Move SandFly focus to braille focus** and **Move braille focus to SandFly focus**, in the **Object navigation** group of braille display commands, have no keys until you assign them.
+
+#### Braille workspace {#braille-workspace}
+
+The braille workspace has notes, a calculator, device messages, speech history, the clipboard, the time and battery, a timer and stopwatch, the items on the screen, Live Caption's captions, and apps, on the braille display alone. While it is open, the display shows the workspace and its keys work in it; the screen, touch gestures and speech work as usual. Space with dots 7 and 8 opens and closes it, from anywhere.
+
+The workspace opens on a menu: **Notes**, **Calculator**, **Device messages**, **Speech history**, **Clipboard**, **Time and battery**, **Timer and stopwatch**, **Items on screen**, **Live Caption**, **Apps** and **Close the braille workspace**. In the menu and its lists:
+
+- Space with dot 4 and Space with dot 1 move to the next and previous item. Panning moves through a long item, such as a message, and then to the next or previous item; Space with dots 1 2 3 and Space with dots 4 5 6 move to the first and last item.
+- A letter moves to the next item that starts with it.
+- Dot 8 or a routing key chooses the item. Space with dots 1 2 or dot 7 goes back.
+- On a multi-line display, the first row shows the current item and each row under it the next item. A routing key on a row chooses the item on that row.
+
+**Notes** lists **New note** and the braille notes, the same notes as in **Braille** > **Braille notes** (see [](#braille-notes)). A note opens for editing:
+
+- Dots type as in a text field, in your typing language, contracted or not. Dot 7 deletes, and dot 8 starts a new line.
+- Space with dot 3 or dot 6, dot 2 or dot 5, and dots 1 3 or dots 4 6 move the cursor by character, word or line, which is spoken. Space with dots 1 2 3 and Space with dots 4 5 6 move to the beginning and end. Routing keys move the cursor.
+- Space with dots 1 2 4 finds text: type it and press dot 8. Space with dots 2 5 and Space with dots 1 6 find it again after and before the cursor.
+- Space with dots 1 4 copies the note, or its selected text, and Space with dots 1 2 3 6 pastes.
+- Space with dots 1 2 4 5 6 turns auto-scroll on, which pans through the note and stops at its end; any key stops it.
+- Space with dots 1 3 5 6 undoes the last change, such as the last word typed or a deletion, and Space with dots 2 3 4 6 redoes it.
+- A long note shows one page at a time, of about 1,000 characters, broken at the end of a line; SandFly says "Page 2 of 12" when another page shows. Panning past the end or the start of a page goes on to the next or previous page, and Space with dots 1 3 5 and Space with dots 2 4 6 move a page forward and back.
+- Space with dots 1 3 4 opens the note menu: **Add bookmark** (or **Remove bookmark** on a line with one), **Bookmarks**, which lists them by page and line to move to, and **Go to page**, which lists the pages by their first line, and **Delete note**, which asks for **Keep the note** or **Delete the note**. Bookmarks move with the text as you edit it.
+- On a multi-line display, the note fills every row, and panning moves by the rows shown.
+- A note opens where its cursor was when you last left it, or at its start when it is long and new to the workspace.
+- Space with dots 1 2 saves the note and goes back to the list. A note left empty is deleted.
+
+**Calculator** works out the line you type when you press dot 8, such as `12*4+3`, and shows and speaks the result after an equals sign: `+`, `-`, `*` or `x`, `/`, `^` for powers, `%`, `!`, parentheses, fractions, square roots, π and e. When **Math braille code** is **Nemeth**, you type the calculation in Nemeth Code, and the line and its result show in Nemeth; comparison signs need a space on each side. Calculations stay until the workspace closes.
+
+**Device messages** lists the device messages of the last hour, most recent first, when **Save device messages** is on. Messages that arrive while the workspace is open show on the display when **Show device messages** is on; a key dismisses them.
+
+**Speech history** lists the last 100 things SandFly spoke, most recent first, apart from password fields. What the workspace speaks while the list shows isn't added.
+
+**Clipboard** lists the clipboard history, most recent first; choosing an entry copies it again, to paste into a note with Space with dots 1 2 3 6.
+
+**Time and battery** shows the time, the date and the battery level.
+
+**Timer and stopwatch** has **Set a timer**: type the minutes, such as 5, 1.5 or 90/60, and press dot 8. While the timer runs, the list shows the time left, counting down each second, **Pause the timer** (or **Resume the timer**) and **Cancel the timer**. When it ends, SandFly says "Timer done" and shows it on the display, also with the workspace closed. **Start the stopwatch**, **Stop the stopwatch**, **Resume the stopwatch** and **Reset the stopwatch** time something; the list shows the stopwatch's time, counting up each second. Both keep running while the workspace is closed.
+
+**Items on screen** lists the items of the screen in reading order, from the item with focus. Choosing one closes the workspace and moves focus to it.
+
+**Live Caption** shows the captions of Android's Live Caption as they change: the end of the captions that fits the display, on every row of a multi-line display. Turn on Live Caption in Android's settings, or with the Live Caption button under the volume controls. The captions aren't spoken. Space with dots 1 2 or dot 7 goes back.
+
+**Pin the time**, in **Time and battery**, and **Pin the timer** and **Pin the stopwatch**, in **Timer and stopwatch**, keep that time at the **Left end** or **Right end** of the braille line, with a blank cell between it and the text, also while the workspace is closed, until you choose **Unpin** or SandFly stops. One time is pinned at a time, and it updates as it changes; the timer shows only while it is set. A routing key over the pinned time pauses or resumes the timer or the stopwatch, or says the time and date. On a multi-line display, it is on the first row, as is the status cell.
+
+**Apps** lists the apps. Choosing one closes the workspace and opens the app on the screen.
+
+The workspace speaks each item it shows. Closing it, or disconnecting the display, saves the note being edited.
+
 #### Braille display commands {#braille-displays-commands}
 
-Commands run from Space with dots 1 to 6. The commands are the same on every display with a braille keyboard. Dots without Space type in text fields. Outside text fields:
+Commands run from Space with dots, which can include dots 7 and 8. The commands are the same on every display with a braille keyboard. Dots without Space type in text fields. Outside text fields:
 
 - Dot 7 deletes, and dot 8 presses Enter or activates the item.
 - In browse mode, a letter moves to the next element of its type, such as dots 1 2 5 for the next heading. With dot 7 it moves to the previous one.
@@ -458,6 +585,11 @@ The default commands are:
 | Space with dots 1 3 4 5 6 | **Show recent device messages** |
 | Space with dots 2 3 4 5 6 | **Select next word** |
 | Space with dots 1 2 3 4 5 6 | **Turn off braille display** |
+| Space with dots 7 8 | **Open or close the braille workspace** |
+| Space with dots 1 7 | **Move to previous object** |
+| Space with dots 4 7 | **Move to next object** |
+| Space with dots 3 7 | **Move to containing object** |
+| Space with dots 6 7 | **Move to first contained object** |
 
 Space with dots 4 5 presses Tab, and Space with dots 2 4 5 presses Shift+Tab. See [](#commands-keyboard-keys) for the other keys, and for Control, Alt and Shift. Space with dots 1 6, 2 5, 3 6 and 1 2 4 run nothing until you assign them a command.
 
@@ -503,6 +635,8 @@ SandFly uses a display from an app only after you allow it. When SandFly finds s
 
 A display connected through Bluetooth or USB comes first. SandFly uses a display from an app only while no other display is connected.
 
+**Mirror the display in use**, at the top of **Displays from other apps**, shows the cells of the display in use on every other display from an app at the same time, and their keys work too. Each shows as many cells as it has; panning follows the display in use. Off by default. SandFly connects one display through Bluetooth or USB at a time.
+
 For developers, the API is described in [](#api-braille-display).
 
 #### Apps that use the braille display {#braille-display-for-apps}
@@ -514,6 +648,16 @@ SandFly lends the display to an app only after you allow it. The first time an a
 SandFly takes the display back when the app gives it back or stops, and while the device is locked.
 
 For developers, the API is described in [Using the braille display from another app](https://github.com/aaron-gh/SandFly/blob/master/docs/braille-display-access-api.md).
+
+### Braille notes {#braille-notes}
+
+Braille notes are text notes kept in SandFly, to write and read with a braille display or the braille keyboard. Go to **Braille** > **Braille notes** in SandFly settings, or run **Open braille notes**: a SandFly command in the **Braille** group of **Commands**, and a braille display command in the **Basic controls** group. Both have no gesture or keys until you assign them.
+
+- **New note** opens an empty note.
+- **Open a file** makes a note from a text file or a BRF file of up to 2 MB. A BRF file shows on the braille display as its cells, without translation. Its lines are joined where they were broken only to fit its line length, so that the text wraps to the cells of your display; paragraphs, blank lines and indented lines stay as they are, and page breaks are dropped.
+- Each note is listed by its first line, with the time it last changed.
+
+A note is a text field, saved when you leave it. A note left empty is deleted. The **More options** menu has **Share**, which sends the text to another app, **Share as BRF**, which sends it as a BRF file in the reading language and braille grade of the braille display, and **Delete**. **Share as BRF** asks for **Cells per line** and **Lines per page** (0 for no page breaks), 40 and 25 the first time, then the numbers you chose last; lines break between words.
 
 ### Braille dictionary and symbol dictionary {#braille-dictionaries}
 

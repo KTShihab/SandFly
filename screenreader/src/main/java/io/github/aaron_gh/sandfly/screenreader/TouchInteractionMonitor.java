@@ -140,9 +140,12 @@ import io.github.aaron_gh.sandfly.screenreader.gesture.KeyboardHover;
 import io.github.aaron_gh.sandfly.screenreader.gesture.LateTouchTimers;
 import io.github.aaron_gh.sandfly.screenreader.gesture.PinchTracker;
 import io.github.aaron_gh.sandfly.screenreader.gesture.QuickTasks;
+import io.github.aaron_gh.sandfly.screenreader.nvdaremote.GestureKeys;
 import io.github.aaron_gh.sandfly.screenreader.gesture.SwipeHoldOnLift;
 import io.github.aaron_gh.sandfly.screenreader.gesture.SwipesBeforeLift;
+import io.github.aaron_gh.sandfly.screenreader.gesture.KeyTap;
 import io.github.aaron_gh.sandfly.screenreader.gesture.SyntheticTouches;
+import io.github.aaron_gh.sandfly.screenreader.gesture.TwoFingerSwipes;
 import io.github.aaron_gh.sandfly.screenreader.gesture.TapToMoveFocus;
 import io.github.aaron_gh.sandfly.screenreader.touchlock.TouchLock;
 import io.github.aaron_gh.sandfly.screenreader.trainer.GestureTrainerHooks;
@@ -430,7 +433,9 @@ public class TouchInteractionMonitor
   private int endsWithoutClear = 0;
   // Whether a finger went down, as Android reported to SandFly, since touch interacting began.
   private boolean fingerDownWhileInteracting = false;
-  // Whether two-finger swipes go to the app, as Handle two-finger swipes in SandFly sets them.
+  // Whether two-finger swipes go to the app, as Handle two-finger swipes in SandFly on the Gestures
+  // screen sets them. The gesture profile, app or rule of Gestures on items in use can set them the
+  // other way; see TwoFingerSwipes.
   private boolean twoFingerPassthroughSetting = false;
   // A list of motion events that should be queued until a pending transition has taken place.
   private final Queue<MotionEvent> queuedMotionEvents = new LinkedList<>();
@@ -2657,7 +2662,19 @@ public class TouchInteractionMonitor
     keepMonitorTouchExplore = false;
     requestTouchExplorationDelayed.cancel();
     gestureDetector.clear();
-    // Touch exploration of where the finger lifted finds the key.
+    // The keyboard gets a tap where the finger touched, which its typing corrections use.
+    if (KeyTap.send(
+        service,
+        displayId,
+        touchDownX,
+        touchDownY,
+        event.getX(),
+        event.getY(),
+        event.getEventTime() - event.getDownTime())) {
+      service.onKeyTapSent();
+      return true;
+    }
+    // Touch exploration of where the finger lifted finds the key, which is clicked.
     service.onTapToType();
     requestTouchExploration("handleTapToType");
     return true;
@@ -2704,6 +2721,15 @@ public class TouchInteractionMonitor
       gestureDetector.clear();
       requestTouchExploration("singleTapHeld");
       return true;
+    }
+    if (doubleTapAfterSwipe.waits(event.getDownTime())) {
+      // Double-tap after a swipe: a tap on the item that the swipe focused waits for a second tap,
+      // as a tap anywhere else does, so the gesture matchers get its lift. A finger held still
+      // there still runs the double-tap-and-hold command.
+      if (GestureLog.getEnabled()) {
+        Log.d(DEBUG_GESTURE_TAG, "Tap on the focused item waits for a double tap after a swipe");
+      }
+      return false;
     }
     keepMonitorTouchExplore = false;
     requestTouchExplorationDelayed.cancel();
@@ -2962,7 +2988,9 @@ public class TouchInteractionMonitor
     // On a web page, the browse buffer tells the items apart, as touch exploration there goes by it.
     @Nullable BrowseBuffer buffer =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? BrowseBuffers.bufferFor(focused) : null;
-    if (buffer != null && buffer.getSize() > 0) {
+    if (buffer != null
+        && buffer.getSize() > 0
+        && BrowseBuffers.isPlaceCurrent(focused.getWindowId(), buffer, x, y)) {
       int under = buffer.itemAt(x, y, /* distancePx= */ 0f, 0, 0);
       boolean other = under >= 0 && under != buffer.indexOf(focused);
       if (other && GestureLog.getEnabled()) {
@@ -3753,14 +3781,16 @@ public class TouchInteractionMonitor
   }
 
   /**
-   * Returns whether the gesture runs a command, is a gesture of Quick Tasks while they are on, a
-   * running script binds it, or the gesture trainer or Perform gesture takes it.
+   * Returns whether the gesture runs a command, is a gesture of Quick Tasks while they are on or has
+   * a key while NVDA Remote gesture keys are on, a running script binds it, or the gesture trainer
+   * or Perform gesture takes it.
    */
   private boolean isGestureAssigned(int gestureId) {
     GestureShortcutMapping mapping = service.getGestureShortcutMapping();
     return (mapping != null
             && (mapping.isAssigned(gestureId)
-                || QuickTasks.takesGesture(mapping.getGestureKey(gestureId))))
+                || QuickTasks.takesGesture(mapping.getGestureKey(gestureId))
+                || GestureKeys.takesGesture(mapping.getGestureKey(gestureId))))
         || Scripts.bindsGesture(gestureId)
         || GestureTrainerHooks.recognizes(gestureId);
   }
@@ -4279,14 +4309,15 @@ public class TouchInteractionMonitor
   }
 
   /**
-   * At the first finger of a touch, gives two-finger swipes to SandFly while Quick Tasks with a
-   * two-finger swipe are on, and back to the app otherwise, where Handle two-finger swipes in
-   * SandFly is off.
+   * At the first finger of a touch, gives two-finger swipes to SandFly where Handle two-finger
+   * swipes in SandFly is on, as the gesture profile, rule of Gestures on items or app in use sets it
+   * or else the Gestures screen, and while Quick Tasks or NVDA Remote gesture keys with a two-finger
+   * swipe are on; otherwise to the app.
    */
   private void applyTwoFingerPassthrough() {
-    if (twoFingerPassthroughSetting) {
-      gestureDetector.setTwoFingerPassthroughEnabled(!QuickTasks.takesTwoFingerSwipes());
-    }
+    boolean handled = TwoFingerSwipes.isHandled(!twoFingerPassthroughSetting);
+    gestureDetector.setTwoFingerPassthroughEnabled(
+        !handled && !QuickTasks.takesTwoFingerSwipes() && !GestureKeys.takesTwoFingerSwipes());
   }
 
   public void setServiceHandlesDoubleTap(boolean mode) {
@@ -4402,6 +4433,12 @@ public class TouchInteractionMonitor
     }
     @Nullable BrowseBuffer buffer = BrowseBuffers.bufferIn(window);
     if (buffer == null || buffer.getSize() == 0) {
+      return false;
+    }
+    if (!BrowseBuffers.isPlaceCurrent(window.getId(), buffer, lastFingerX, lastFingerY)) {
+      // The page scrolled since it was read: the buffer has its items where they were, and the
+      // touch would find another item than the one under the finger.
+      LogUtils.v(LOG_TAG, "Web page scrolled since it was read: touch exploration, %s", caller);
       return false;
     }
     @Nullable AccessibilityNodeInfo root = window.getRoot();

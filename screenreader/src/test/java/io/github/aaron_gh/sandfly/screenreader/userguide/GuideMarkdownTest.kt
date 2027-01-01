@@ -236,6 +236,48 @@ class GuideMarkdownTest {
     assertTrue(html.contains("<td>Swipe right</td><td>Next</td>"))
   }
 
+  /** The link to the list in generated/, for GitHub, is left out of the page; other text stays. */
+  @Test
+  fun linkToTheGeneratedFileIsLeftOut() {
+    val html =
+      render(
+        "appendix-a.md" to
+          """
+          ## Gestures {#appendix-gestures}
+          <!-- generate: gestures -->
+
+          The lists are in [Default gestures](generated/gestures.md).
+
+          Text after the list.
+          """,
+        sources = Files(generated = mapOf("gestures" to "| Gesture | Command |\n| --- | --- |\n| Swipe right | Next |")),
+      )
+    assertTrue(html.contains("<td>Swipe right</td><td>Next</td>"))
+    assertFalse(html.contains("generated/gestures.md"))
+    assertFalse(html.contains("The lists are in"))
+    assertTrue(html.contains("Text after the list."))
+  }
+
+  @Test
+  fun firstHeadingIsTheTitleOfTheGuideOrTheHeadingOfASection() {
+    val chapters =
+      listOf(GuideMarkdown.Chapter("01-a.md", "## Get started {#start}\n### Install & `set up` {#start-install}\nText.", "en"))
+    val whole = GuideMarkdown.render(chapters, Files(), strings, lang = "en", rtl = false, dark = false)
+    assertEquals("SandFly User Guide", GuideMarkdown.firstHeading(whole))
+    val section =
+      GuideMarkdown.render(
+        chapters,
+        Files(),
+        strings,
+        lang = "en",
+        rtl = false,
+        dark = false,
+        section = "start-install",
+      )
+    assertEquals("1.1 Install & set up", GuideMarkdown.firstHeading(section))
+    assertEquals(null, GuideMarkdown.firstHeading("<p>No heading</p>"))
+  }
+
   @Test
   fun sectionPageHasOnlyTheSectionAndLinksOutToOthers() {
     val chapters =

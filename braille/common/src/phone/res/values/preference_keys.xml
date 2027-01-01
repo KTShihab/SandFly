@@ -21,6 +21,8 @@
   <string name="pref_brailleime_keep_open_after_sending" translatable="false">pref_brailleime_keep_open_after_sending</string>
   <string name="pref_brailleime_announce_field_suggestions" translatable="false">pref_brailleime_announce_field_suggestions</string>
   <string name="pref_brailleime_word_suggestions" translatable="false">pref_brailleime_word_suggestions</string>
+  <!-- Whether a space or new line after an abbreviation of the Abbreviations list puts its text in its place. -->
+  <string name="pref_brailleime_expand_abbreviations" translatable="false">pref_brailleime_expand_abbreviations</string>
   <string name="pref_brailleime_next_word_suggestions" translatable="false">pref_brailleime_next_word_suggestions</string>
   <string name="pref_brailleime_return_to_previous_keyboard" translatable="false">pref_brailleime_return_to_previous_keyboard</string>
   <string name="pref_brailleime_capitalize_sentences" translatable="false">pref_brailleime_capitalize_sentences</string>
@@ -28,6 +30,8 @@
   <string name="pref_brailleime_dot_tracking" translatable="false">pref_brailleime_dot_tracking</string>
   <string name="pref_brailleime_one_dot_at_a_time" translatable="false">pref_brailleime_one_dot_at_a_time</string>
   <string name="pref_brailleime_overlapping_chords" translatable="false">pref_brailleime_overlapping_chords</string>
+  <!-- How long dots are held before they count as held dots for gestures, in milliseconds; 0 is the system touch and hold delay. -->
+  <string name="pref_brailleime_dot_hold_delay" translatable="false">pref_brailleime_dot_hold_delay</string>
   <!-- Widths of the ignored edges of the braille keyboard, in millimeters, as the user holds the device. -->
   <string name="pref_brailleime_ignored_edge_top" translatable="false">pref_brailleime_ignored_edge_top</string>
   <string name="pref_brailleime_ignored_edge_right" translatable="false">pref_brailleime_ignored_edge_right</string>
@@ -70,7 +74,21 @@
   <bool name="pref_bd_latex_as_math_default">true</bool>
   <string name="pref_bd_plain_styled_letters_key" translatable="false">pref_bd_plain_styled_letters</string>
   <string name="pref_bd_cursor_dots_key" translatable="false">pref_bd_cursor_dots</string>
+  <string name="pref_bd_review_cursor_dots_key" translatable="false">pref_bd_review_cursor_dots</string>
+  <string name="pref_bd_review_cursor_dots_default" translatable="false">12345678</string>
   <string name="pref_bd_word_wrap_key" translatable="false">pref_bd_word_wrap</string>
+  <string name="pref_bd_status_cell_key" translatable="false">pref_bd_status_cell</string>
+  <string name="pref_bd_mirror_displays_key" translatable="false">pref_bd_mirror_displays</string>
+  <string name="pref_bd_item_overview_key" translatable="false">pref_bd_item_overview</string>
+  <string name="pref_bd_item_overview_default" translatable="false">0</string>
+  <string name="pref_bd_item_overview_last_key" translatable="false">pref_bd_item_overview_last</string>
+  <string name="pref_bd_speak_character_at_routing_key" translatable="false">pref_bd_speak_character_at_routing</string>
+  <string name="pref_bd_one_dot_at_a_time_key" translatable="false">pref_bd_one_dot_at_a_time</string>
+  <string name="pref_bd_status_cell_default" translatable="false">off</string>
+  <string name="pref_bd_split_braille_key" translatable="false">pref_bd_split_braille</string>
+  <string name="pref_bd_braille_follows_key" translatable="false">pref_bd_braille_follows</string>
+  <string name="pref_bd_braille_follows_default" translatable="false">sandfly_focus</string>
+  <string name="pref_bd_split_braille_default" translatable="false">off</string>
   <string name="pref_bd_uncontracted_word_at_cursor_key" translatable="false">pref_bd_uncontracted_word_at_cursor</string>
   <bool name="pref_bd_uncontracted_word_at_cursor_default">false</bool>
   <bool name="pref_bd_word_wrap_default">true</bool>
@@ -101,6 +119,8 @@
   <string name="pref_bd_caption_key" translatable="false">pref_bd_caption_key</string>
   <string name="pref_bd_following_items_key" translatable="false">pref_bd_following_items_key</string>
   <string name="pref_bd_show_speech_key" translatable="false">pref_bd_show_speech_key</string>
+  <string name="pref_bd_mute_speech_key" translatable="false">pref_bd_mute_speech</string>
+  <string name="pref_bd_lock_touch_key" translatable="false">pref_bd_lock_touch</string>
   <string name="pref_bd_graphic_area_key" translatable="false">pref_bd_graphic_area_key</string>
   <string name="pref_bd_graphic_area_text" translatable="false">text</string>
   <string name="pref_bd_graphic_area_focused_image" translatable="false">focused_image</string>
@@ -111,5 +131,6 @@
   <string name="pref_bd_show_caption_tutorial_dialog_again" translatable="false">pref_bd_show_caption_tutorial_dialog_again</string>
   <string name="pref_bd_show_caption_tutorial_dialog_timestamp" translatable="false">pref_bd_show_caption_tutorial_dialog_timestamp</string>
   <string name="pref_bd_gesture_action_key" translatable="false">pref_bd_gesture_action_key</string>
+  <string name="pref_brailleime_gesture_commands_key" translatable="false">pref_brailleime_gesture_commands</string>
   <string name="pref_bd_show_command_change_dialog" translatable="false">pref_bd_show_command_change_dialog</string>
 </resources>

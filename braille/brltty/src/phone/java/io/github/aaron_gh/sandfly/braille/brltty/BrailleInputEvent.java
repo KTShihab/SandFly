@@ -537,6 +537,33 @@ public class BrailleInputEvent implements Parcelable {
   /** Keyboard command: Locks the keys of the display, so that only this command runs, or unlocks. */
   public static final int CMD_TOGGLE_KEY_LOCK = 213;
 
+  /** Keyboard command: Turns item overview on or off. */
+  public static final int CMD_TOGGLE_ITEM_OVERVIEW = 214;
+
+  /** Keyboard command: Opens the braille notes. */
+  public static final int CMD_OPEN_BRAILLE_NOTES = 215;
+
+  /** Keyboard command: Opens or closes braille workspace, notes and a calculator on the display. */
+  public static final int CMD_BRAILLE_WORKSPACE = 216;
+
+  /** Keyboard command: Moves the braille focus, or SandFly focus, to the previous object. */
+  public static final int CMD_OBJECT_PREVIOUS = 217;
+
+  /** Keyboard command: Moves the braille focus, or SandFly focus, to the next object. */
+  public static final int CMD_OBJECT_NEXT = 218;
+
+  /** Keyboard command: Moves the braille focus, or SandFly focus, to the containing object. */
+  public static final int CMD_OBJECT_PARENT = 219;
+
+  /** Keyboard command: Moves the braille focus, or SandFly focus, to the first contained object. */
+  public static final int CMD_OBJECT_FIRST_CHILD = 220;
+
+  /** Keyboard command: Moves SandFly focus to the braille focus. */
+  public static final int CMD_FOCUS_TO_BRAILLE_FOCUS = 221;
+
+  /** Keyboard command: Moves the braille focus to SandFly focus. */
+  public static final int CMD_BRAILLE_FOCUS_TO_FOCUS = 222;
+
   // Meanings of the argument to a command.
 
   /** This command doesn't have an argument. */

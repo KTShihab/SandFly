@@ -264,17 +264,20 @@ public final class Mappers {
               .setFlags(
                   FeedbackItem.FLAG_NO_HISTORY
                       | FeedbackItem.FLAG_FORCE_FEEDBACK_EVEN_IF_AUDIO_PLAYBACK_ACTIVE);
-      if (((Interpretation.Power) interpretation).fullyCharged
-          && SoundOrSpeech.FULL_CHARGE.playsSound(
-              SharedPreferencesUtils.getSharedPreferences(context))) {
-        Feedback.Part.Builder part = Feedback.Part.builder().sound(R.raw.full_charge);
-        if (!SoundOrSpeech.soundPlays(R.raw.full_charge)) {
-          part.speech(announcement, speakOptions);
-        }
-        return Feedback.create(eventId, part.build());
+      boolean fullyCharged = ((Interpretation.Power) interpretation).fullyCharged;
+      // Verbosity > Announce full charge, or Announce charging started or stopped.
+      String mode =
+          (fullyCharged ? SoundOrSpeech.FULL_CHARGE : SoundOrSpeech.CHARGING)
+              .read(SharedPreferencesUtils.getSharedPreferences(context));
+      if (mode.equals(SoundOrSpeech.OFF)) {
+        return null;
       }
+      int sound =
+          fullyCharged
+              ? R.raw.full_charge
+              : (powerConnected ? R.raw.charging_started : R.raw.charging_stopped);
       return Feedback.create(
-          eventId, Feedback.Part.builder().speech(announcement, speakOptions).build());
+          eventId, SoundOrSpeech.feedback(mode, sound, announcement, speakOptions).build());
     } else if (interpretation instanceof Interpretation.VoiceCommand) {
       return VoiceCommandMapper.handleSpeechCommand(eventId, variables, depth);
     } else if (interpretation instanceof Interpretation.DirectionNavigation) {

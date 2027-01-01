@@ -77,8 +77,9 @@ A reading control sets what a swipe up or swipe down does. Most reading controls
 - To select the previous reading control, swipe up then down, swipe left or up with three fingers, or rotate counterclockwise with two fingers.
 - To select the first reading control of the list in use, assign a gesture or keyboard shortcut to **First reading control**. It has none by default.
 - To move by the selected reading control, swipe down to go forward and swipe up to go back. These are the **Move reading control down or forward** and **Move reading control up or backward** commands.
-- On reading controls that change a value, such as **Adjust slider**, **Adjust value** and **Speech rate**, the direction of the swipe sets the change, whichever of the two commands the swipe runs: a swipe up or right increases the value, a swipe down or left decreases it. This applies to straight swipes with one to four fingers. With a right-to-left language, a swipe left increases the value and a swipe right decreases it. With other gestures, keyboard shortcuts and braille display commands, **Move reading control up or backward** increases the value and **Move reading control down or forward** decreases it.
-- The **Scroll** reading control also follows the direction of a straight swipe: a swipe up or right scrolls forward, a swipe down or left scrolls back. With a right-to-left language, a swipe left scrolls forward and a swipe right scrolls back. With other gestures, keyboard shortcuts and braille display commands, **Move reading control up or backward** scrolls forward and **Move reading control down or forward** scrolls back.
+- With the **Reading controls** gesture profile, swipe down and up select the next and previous reading control, and swipe right and left move by it. See [](#gestures-profiles).
+- On reading controls that change a value, such as **Adjust slider**, **Adjust value** and **Speech rate**, the direction of the swipe sets the change, whichever of the two commands the swipe runs: a swipe up or right increases the value, a swipe down or left decreases it. This applies to straight swipes with one to four fingers. With a right-to-left language, a swipe left increases the value and a swipe right decreases it, unless **Gestures** > **Mirror gestures in right-to-left languages** is off. With other gestures, keyboard shortcuts and braille display commands, **Move reading control up or backward** increases the value and **Move reading control down or forward** decreases it.
+- The **Scroll** reading control also follows the direction of a straight swipe: a swipe up or right scrolls forward, a swipe down or left scrolls back. With a right-to-left language, a swipe left scrolls forward and a swipe right scrolls back, unless **Mirror gestures in right-to-left languages** is off. With other gestures, keyboard shortcuts and braille display commands, **Move reading control up or backward** scrolls forward and **Move reading control down or forward** scrolls back.
 
 SandFly reads the name of each reading control as you select it. Swiping right and left moves by item, whichever reading control is selected, except with **Rows and columns** in a table.
 
@@ -420,6 +421,22 @@ The window lists the text on the screen. When the screen has a list or page that
 **Addresses and numbers** lists every web address, email address, phone number and code on the screen as written, so that you can copy a phone number instead of calling it. It appears only when the screen has any, and lists every kind, whatever **Addresses and numbers to include** is set to. Finding them can make the window take up to a second longer to open.
 
 The window holds at most 1,000 pieces; when the text is longer, it reads "List cut off at" and the number of pieces. For other ways to copy text, see [](#typing).
+
+### Read app widgets {#reading-app-widgets}
+
+**App widgets**, in SandFly settings, adds widgets of other apps, such as a weather forecast, the next departures from a stop or the progress of a download, so that SandFly reads their text without going to the home screen. The widgets aren't shown on the screen.
+
+- **Add widget** lists the apps that have widgets, then the widgets of the app you choose. The first time, Android asks whether to allow SandFly to create widgets and access their data. A widget with settings, such as the city of a weather widget, opens them before it is added.
+- Each widget is named after its app and the widget, such as "Weather: Forecast". It has the actions **Show text**, which shows its text in a dialog, **Widget settings**, for widgets whose settings can be changed after they are added, **Rename** and **Remove**. Choosing a widget lists the same actions.
+- "Widget not available" under a widget means that its app doesn't show it now. A widget whose app is uninstalled leaves the list.
+
+Each widget has a **Read widget** command, such as **Read widget: Weather: Forecast**, in the **App widgets** category, without a gesture or keyboard shortcut until you assign one. It reads the text the widget shows, in the order of the widget's views, such as "Stop A, 12:05, Line 4", and the description of icons without text. A list in a widget is read up to its first 30 items. A widget with a list that its app loads can take up to 2.5 seconds. When the widget shows no text, SandFly says "No text in widget"; when it can't be read, "Widget not available".
+
+To add widgets to **Speak status**, turn on **App widgets** in **Verbosity** > **Status readout**. See [](#verbosity-status-readout).
+
+Scripts read widgets with `sf.widgets`. See [](#api-scripting).
+
+A widget shows what its app sent last; an app that updates its widget only now and then shows older information there too. **App widgets** isn't shown on watches and TVs.
 
 ### Navigation settings {#reading-navigation-settings}
 

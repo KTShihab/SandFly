@@ -106,6 +106,7 @@ import io.github.aaron_gh.sandfly.screenreader.applauncher.BrailleScreenInput;
 import io.github.aaron_gh.sandfly.screenreader.focusmanagement.record.FocusActionRecord;
 import io.github.aaron_gh.sandfly.utils.WebInterfaceUtils;
 import io.github.aaron_gh.sandfly.braille.brailledisplay.BrailleDisplay;
+import io.github.aaron_gh.sandfly.braille.interfaces.BrailleImeForBrailleDisplay;
 import io.github.aaron_gh.sandfly.braille.interfaces.BrailleImeForSandFly;
 import io.github.aaron_gh.sandfly.braille.interfaces.ScreenReaderActionPerformer;
 import io.github.aaron_gh.sandfly.braille.interfaces.SandFlyForBrailleCommon;
@@ -202,6 +203,7 @@ import io.github.aaron_gh.sandfly.screenreader.eventprocessor.ProcessorVolumeStr
 import io.github.aaron_gh.sandfly.screenreader.eventprocessor.ProcessorVolumeStream.TouchInteractingIndicator;
 import io.github.aaron_gh.sandfly.screenreader.eventprocessor.VolumeKeyCommands;
 import io.github.aaron_gh.sandfly.screenreader.eventprocessor.VolumeKeyIgnoredApps;
+import io.github.aaron_gh.sandfly.screenreader.eventprocessor.VolumeKeyTextMoves;
 import io.github.aaron_gh.sandfly.screenreader.eventprocessor.VolumeKeyPresses;
 import io.github.aaron_gh.sandfly.screenreader.feedbackpolicy.AppSpeechFilter;
 import io.github.aaron_gh.sandfly.screenreader.feedbackpolicy.ScreenFeedbackManager;
@@ -276,6 +278,7 @@ import io.github.aaron_gh.sandfly.screenreader.keyboard.BackspaceAtStart;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.FastSearch;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.KeyComboManager;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.KeyFocusSync;
+import io.github.aaron_gh.sandfly.screenreader.keyboard.AccessibilityBrailleKeys;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.SandFlyKeyboardHost;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.SandFlyKey;
 import io.github.aaron_gh.sandfly.screenreader.keyboardinput.KeyboardInputController;
@@ -330,6 +333,7 @@ import io.github.aaron_gh.sandfly.screenreader.scripting.ScriptServices;
 import io.github.aaron_gh.sandfly.screenreader.scripting.Scripts;
 import io.github.aaron_gh.sandfly.screenreader.selector.SelectorController;
 import io.github.aaron_gh.sandfly.screenreader.selector.SelectorController.SelectorEventNotifier;
+import io.github.aaron_gh.sandfly.screenreader.nvdaremote.GestureKeys;
 import io.github.aaron_gh.sandfly.screenreader.nvdaremote.NvdaRemote;
 import io.github.aaron_gh.sandfly.screenreader.sandflyai.ProHooks;
 import io.github.aaron_gh.sandfly.screenreader.sandflyai.SandflyAi;
@@ -413,6 +417,8 @@ import io.github.aaron_gh.sandfly.utils.WindowUtils;
 import io.github.aaron_gh.sandfly.utils.gestures.GestureAnalyticsEvent;
 import io.github.aaron_gh.sandfly.utils.gestures.GestureManifold.TapToTouchExploreAnalyticsEvent;
 import io.github.aaron_gh.sandfly.utils.gestures.MultiTap.MultiTapAnalyticsEvent;
+import io.github.aaron_gh.sandfly.utils.input.AccessibilityTextInput;
+import io.github.aaron_gh.sandfly.utils.input.SoftKeyboardHiding;
 import io.github.aaron_gh.sandfly.utils.input.CursorGranularity;
 import io.github.aaron_gh.sandfly.utils.input.HeadsUpNotificationEventInterpreter;
 import io.github.aaron_gh.sandfly.utils.input.HiddenFieldEcho;
@@ -445,6 +451,7 @@ import io.github.aaron_gh.sandfly.utils.output.EmojiSpeech;
 import io.github.aaron_gh.sandfly.utils.output.FeedbackItem;
 import io.github.aaron_gh.sandfly.utils.output.FailoverTextToSpeech;
 import io.github.aaron_gh.sandfly.utils.output.FeedbackController;
+import io.github.aaron_gh.sandfly.utils.output.MediaVolumeDucking;
 import io.github.aaron_gh.sandfly.utils.output.FeedbackProcessingUtils;
 import io.github.aaron_gh.sandfly.utils.output.LowLatencyAudio;
 import io.github.aaron_gh.sandfly.utils.output.NumberSpeech;
@@ -1029,6 +1036,8 @@ public class SandFlyService extends AccessibilityServiceCompat
   private static final int VOLUME_KEY_CHANGES_VOLUME = 0;
   private static final int VOLUME_KEY_ADJUSTS_SLIDER = 1;
   private static final int VOLUME_KEY_MOVES_CURSOR = 2;
+  private static final int VOLUME_KEY_MOVES_BY_READING_CONTROL = 3;
+  private static final int VOLUME_KEY_MOVES_BY_NAVIGATION_SETTING = 4;
   private int volumeUpKeyUse = VOLUME_KEY_CHANGES_VOLUME;
   private int volumeDownKeyUse = VOLUME_KEY_CHANGES_VOLUME;
   // What the presses of VolumeUp or VolumeDown being counted by volumeKeyCommands do when they run
@@ -1042,6 +1051,9 @@ public class SandFlyService extends AccessibilityServiceCompat
 
   /** "Volume keys move the cursor" setting. */
   private boolean volumeKeysMoveCursor = false;
+
+  /** "Volume keys move through text" setting. */
+  private boolean volumeKeysTextNavigation = false;
 
   /** Volume keys > double, triple and long presses of each volume key. */
   @Nullable private VolumeKeyCommands volumeKeyCommands;
@@ -1261,6 +1273,7 @@ public class SandFlyService extends AccessibilityServiceCompat
     AutomaticTranslation.stop();
     WordLanguageGuesser.stop();
     EventSounds.setPlayer(null);
+    EventSounds.setSoundPlayer(null);
     SoundOrSpeech.setPlayable(null);
 
     if (keyboardWindowSounds != null) {
@@ -1700,6 +1713,11 @@ public class SandFlyService extends AccessibilityServiceCompat
         // needs their answers. No event or feedback is delivered from these worker reads.
         if (processorEventQueue != null) processorEventQueue.prepareWebFocus(event);
       }
+    }
+    if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && focuser != null) {
+      // Where Android runs the double tap, the click is all that shows the focused item activated,
+      // for focus to return to it after Back.
+      focuser.onViewClicked(event);
     }
     // Some launchers, such as Hyperion, don't report that their home screen is shown again after
     // the apps list, so Android's copy of its nodes keeps them hidden, and only the dock can be
@@ -2314,6 +2332,11 @@ public class SandFlyService extends AccessibilityServiceCompat
       return true;
     }
 
+    // Braille keys of a physical keyboard in a text field, with any keyboard in use.
+    if (AccessibilityBrailleKeys.onKeyEvent(keyEvent)) {
+      return true;
+    }
+
     // Back and Escape close the clipboard history, which doesn't take input focus when it is
     // opened for an edit box: the keys would otherwise go to the screen under it.
     if (ClipboardHistoryOverlay.onKeyEvent(keyEvent)) {
@@ -2655,9 +2678,10 @@ public class SandFlyService extends AccessibilityServiceCompat
   }
 
   /**
-   * Adjusts the focused slider, or moves the cursor a character in the focused text field, with
-   * the volume keys, when the setting is on, and returns whether the key was consumed. Volume up
-   * moves the cursor back and volume down moves it on. Volume keys pressed while touching the
+   * Adjusts the focused slider, moves by the reading control or navigation setting while it moves
+   * through text, or moves the cursor a character in the focused text field, with the volume keys,
+   * when the setting is on, and returns whether the key was consumed. Volume up moves back and
+   * volume down moves on, as swiping up and down does. Volume keys pressed while touching the
    * screen, with the keyboard shortcut modifier, or during continuous reading keep adjusting speech
    * volume. The key up that ends a press which adjusted the slider or moved the cursor is consumed
    * too. A key with a press command is left to volumeKeyCommands, which moves the cursor or adjusts
@@ -2682,7 +2706,7 @@ public class SandFlyService extends AccessibilityServiceCompat
     if (keyEvent.getRepeatCount() == 0) {
       int use = VOLUME_KEY_CHANGES_VOLUME;
       boolean canUse =
-          (volumeKeysAdjustSliders || volumeKeysMoveCursor)
+          (volumeKeysAdjustSliders || volumeKeysMoveCursor || volumeKeysTextNavigation)
               && isServiceActive()
               && !isTouchInteracting
               && !triggerModifierPressed
@@ -2695,6 +2719,10 @@ public class SandFlyService extends AccessibilityServiceCompat
           && Role.getRole(accessibilityFocusMonitor.getSupportedAdjustableNode())
               == Role.ROLE_SEEK_CONTROL) {
         use = VOLUME_KEY_ADJUSTS_SLIDER;
+      } else if (canUse && volumeKeysTextNavigation && isTextReadingControl()) {
+        use = VOLUME_KEY_MOVES_BY_READING_CONTROL;
+      } else if (canUse && volumeKeysTextNavigation && isTextNavigationSetting()) {
+        use = VOLUME_KEY_MOVES_BY_NAVIGATION_SETTING;
       } else if (canUse && volumeKeysMoveCursor) {
         AccessibilityNodeInfoCompat focus =
             accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ false);
@@ -2756,8 +2784,46 @@ public class SandFlyService extends AccessibilityServiceCompat
     return true;
   }
 
-  /** Moves the cursor by a character, or adjusts the slider, as a volume key press does. */
+  /**
+   * Whether the reading control moves through text: Characters, Words, Lines, Sentences or
+   * Paragraphs, and an item has focus.
+   */
+  private boolean isTextReadingControl() {
+    return VolumeKeyTextMoves.isTextReadingControl(SelectorController.getCurrentSetting(this))
+        && accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ true)
+            != null;
+  }
+
+  /**
+   * Whether the navigation setting moves through the text of the focused item now: Characters,
+   * Words, Lines, Sentences or Paragraphs, chosen on that item, such as with the keyboard.
+   */
+  private boolean isTextNavigationSetting() {
+    DirectionNavigationActor.StateReader navigation =
+        pipeline.getActorState().getDirectionNavigation();
+    CursorGranularity granularity = navigation.getCurrentGranularity();
+    if (granularity == null || !granularity.isMicroGranularity()) {
+      return false;
+    }
+    AccessibilityNodeInfoCompat focus =
+        accessibilityFocusMonitor.getAccessibilityFocus(/* useInputFocusIfEmpty= */ true);
+    return focus != null && navigation.getGranularityAt(focus) == granularity;
+  }
+
+  /**
+   * Moves the cursor by a character, moves by the reading control or navigation setting in text,
+   * or adjusts the slider, as a volume key press does.
+   */
   private void moveCursorOrAdjustSlider(boolean isUp, int use) {
+    if (use == VOLUME_KEY_MOVES_BY_READING_CONTROL
+        || use == VOLUME_KEY_MOVES_BY_NAVIGATION_SETTING) {
+      if (gestureController != null) {
+        int command =
+            VolumeKeyTextMoves.command(isUp, use == VOLUME_KEY_MOVES_BY_READING_CONTROL);
+        gestureController.performAction(getString(command), Performance.EVENT_ID_UNTRACKED);
+      }
+      return;
+    }
     if (use == VOLUME_KEY_MOVES_CURSOR) {
       pipeline
           .getFeedbackReturner()
@@ -2936,6 +3002,29 @@ public class SandFlyService extends AccessibilityServiceCompat
   /** The gesture settings, or null before the service has connected. */
   public @Nullable GestureShortcutMapping getGestureShortcutMapping() {
     return gestureShortcutMapping;
+  }
+
+  /**
+   * Runs [text], typed in braille or on a physical keyboard, as a voice command, or says that voice
+   * commands aren't available while the screen is locked.
+   */
+  public void runTypedCommand(String text) {
+    if (voiceCommandActor != null && !sayIfVoiceCommandsLocked()) {
+      voiceCommandActor.runTypedCommand(text);
+    }
+  }
+
+  /**
+   * Says that voice commands aren't available while the screen is locked, when it is, and returns
+   * whether it is.
+   */
+  public boolean sayIfVoiceCommandsLocked() {
+    if (voiceCommandActor == null) {
+      return false;
+    }
+    @Nullable CharSequence menuGesture =
+        gestureShortcutMapping != null ? gestureShortcutMapping.nodeMenuShortcut() : null;
+    return voiceCommandActor.sayIfScreenLocked(menuGesture != null ? menuGesture.toString() : "");
   }
 
   public SpeechControllerImpl getSpeechController() {
@@ -3169,6 +3258,11 @@ public class SandFlyService extends AccessibilityServiceCompat
   }
 
   @Override
+  public boolean isRecordingQuiet() {
+    return voiceActionMonitor != null && voiceActionMonitor.isRecordingQuiet();
+  }
+
+  @Override
   public boolean isSsbActive() {
     return voiceActionMonitor.isSsbActive();
   }
@@ -3306,9 +3400,17 @@ public class SandFlyService extends AccessibilityServiceCompat
   }
 
   @Override
+  @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
+  public android.accessibilityservice.InputMethod onCreateInputMethod() {
+    return AccessibilityTextInput.createInputMethod(this);
+  }
+
+  @Override
   protected void onServiceConnected() {
     ExitAfterTurnOff.cancel();
     super.onServiceConnected();
+    AccessibilityTextInput.setService(this);
+    AccessibilityBrailleKeys.start(this);
     // A report sent after the screen reader is turned off, from a new process, includes its log.
     ProblemReportSender.rememberProcess(this, "screen reader");
     StallLog.start(this);
@@ -3614,6 +3716,13 @@ public class SandFlyService extends AccessibilityServiceCompat
         soundId -> {
           if (feedbackController != null && isServiceActive() && !PauseController.isPaused()) {
             feedbackController.playAuditoryWithoutHaptic(soundId, EVENT_ID_UNTRACKED);
+          }
+        });
+    // SandFly's own sounds of device events, such as a notification dismissed, with vibrations.
+    EventSounds.setSoundPlayer(
+        soundId -> {
+          if (feedbackController != null && isServiceActive() && !PauseController.isPaused()) {
+            feedbackController.playAuditory(soundId, EVENT_ID_UNTRACKED);
           }
         });
     audioDeviceRouter = new AudioDeviceRouter(this);
@@ -4028,6 +4137,14 @@ public class SandFlyService extends AccessibilityServiceCompat
     volumeMonitor = new VolumeMonitor(pipeline.getFeedbackReturner(), this, callStateMonitor);
     volumeChangeFeedback = new VolumeChangeFeedback(this);
     volumeMonitor.setVolumeChangeFeedback(volumeChangeFeedback);
+    // Audio ducking level lowers and sets back the media volume, which gets no announcement.
+    speechController.setBeforeMediaVolumeChange(
+        volume -> {
+          if (volumeMonitor != null) {
+            volumeMonitor.ignoreSelfAdjustment(AudioManager.STREAM_MUSIC, volume);
+          }
+        });
+    speechController.restoreLoweredMediaVolume();
     selectorController =
         new SelectorController(
             this,
@@ -4076,6 +4193,7 @@ public class SandFlyService extends AccessibilityServiceCompat
 
     voiceActionMonitor = new VoiceActionMonitor(this, callStateMonitor, speechStateMonitor);
     accessibilityEventProcessor.setVoiceActionMonitor(voiceActionMonitor);
+    scrollEventInterpreter.setVoiceActionDelegate(voiceActionMonitor);
 
     keyEventListeners.add(inputModeTracker);
 
@@ -4255,7 +4373,8 @@ public class SandFlyService extends AccessibilityServiceCompat
               @Nullable SandFlyKey sandFlyKey = keyComboManager.getSandFlyKey();
               return (sandFlyKey != null && sandFlyKey.isKey(event))
                   || keyComboManager.isSandFlyKeyPressed(event);
-            });
+            },
+            this::runTypedCommand);
 
     accelerometerGestures =
         new AccelerometerGestures(
@@ -4510,6 +4629,15 @@ public class SandFlyService extends AccessibilityServiceCompat
         });
     textEventFilter.setBrailleInputReader(
         () -> {
+          switch (BrailleIme.accessibilityTypingInput(SystemClock.uptimeMillis())) {
+            case BrailleIme.TYPING_FROM_SCREEN -> {
+              return TypingInput.BRAILLE_KEYBOARD;
+            }
+            case BrailleIme.TYPING_FROM_DISPLAY -> {
+              return TypingInput.BRAILLE_DISPLAY;
+            }
+            default -> {}
+          }
           BrailleImeForSandFly brailleIme = getBrailleImeForSandFly();
           if (brailleIme == null) {
             return null;
@@ -4707,10 +4835,7 @@ public class SandFlyService extends AccessibilityServiceCompat
                 screenReaderActionPerformer,
                 speechController),
             sandFlyForBrailleCommon,
-            () ->
-                getBrailleImeForSandFly() == null
-                    ? null
-                    : getBrailleImeForSandFly().getBrailleImeForBrailleDisplay());
+            this::getBrailleImeForBrailleDisplay);
 
     HandwritingKeyboardHost.setFeedback(pipeline.getFeedbackReturner());
     SandFlyKeyboardHost.setFeedback(pipeline.getFeedbackReturner());
@@ -4812,6 +4937,25 @@ public class SandFlyService extends AccessibilityServiceCompat
         }
       };
 
+  /**
+   * Where braille typed on a braille display goes: the braille keyboard while it is open, else the
+   * focused field through SandFly's own input connection (Android 13+).
+   */
+  @Nullable
+  private BrailleImeForBrailleDisplay getBrailleImeForBrailleDisplay() {
+    BrailleImeForSandFly brailleIme = getBrailleImeForSandFly();
+    BrailleImeForBrailleDisplay keyboard =
+        brailleIme == null ? null : brailleIme.getBrailleImeForBrailleDisplay();
+    if (keyboard != null && keyboard.isBrailleKeyboardActivated()) {
+      return keyboard;
+    }
+    BrailleImeForBrailleDisplay typing = BrailleIme.accessibilityTypingForBrailleDisplay();
+    if (typing != null && typing.isBrailleKeyboardActivated()) {
+      return typing;
+    }
+    return keyboard;
+  }
+
   private BrailleImeForSandFly getBrailleImeForSandFly() {
     return brailleImeForSandFlyProvider.getBrailleImeForSandFly();
   }
@@ -4907,6 +5051,15 @@ public class SandFlyService extends AccessibilityServiceCompat
    * Braille commands, app search and recording of braille cells on the screen, or null while
    * SandFly is off.
    */
+  /** Runs the command saved as {@code value} for a braille gesture; returns whether it ran. */
+  public boolean runBrailleCommand(String value) {
+    if (gestureController == null) {
+      return false;
+    }
+    gestureController.runBrailleCommand(value);
+    return true;
+  }
+
   public @Nullable BrailleScreenInput getBrailleScreenInput() {
     return gestureController == null ? null : gestureController.getBrailleScreenInput();
   }
@@ -5038,7 +5191,7 @@ public class SandFlyService extends AccessibilityServiceCompat
       info.flags &= ~FLAG_SERVICE_HANDLES_DOUBLE_TAP;
 
       LogUtils.v(TAG, "Accessibility Service flag set: 0x%X", info.flags);
-      setServiceInfo(info);
+      setServiceInfoKeepingPassthrough(info);
       forgetTouchInteraction("service flags set");
     }
 
@@ -5473,6 +5626,9 @@ public class SandFlyService extends AccessibilityServiceCompat
       analytics.onSandFlyServiceStopped();
     }
     BrailleIme.shutdown();
+    AccessibilityBrailleKeys.stop();
+    AccessibilityTextInput.setService(null);
+    SoftKeyboardHiding.clear();
   }
 
   /** Called on any thread when a two-finger drag is passed to the app. */
@@ -5691,6 +5847,16 @@ public class SandFlyService extends AccessibilityServiceCompat
     }
     if (liftCancelStrip != null) {
       liftCancelStrip.setShown(shown);
+    }
+  }
+
+  /**
+   * Notes the tap that Tap to type sent to the keyboard, so that a click the keyboard reports for
+   * the key is only echoed, as with a key typed with the click action.
+   */
+  public void onKeyTapSent() {
+    if (globalVariables != null) {
+      globalVariables.noteTapToType(SystemClock.uptimeMillis());
     }
   }
 
@@ -6105,6 +6271,10 @@ public class SandFlyService extends AccessibilityServiceCompat
     volumeKeysMoveCursor =
         getBooleanPref(
             R.string.pref_volume_keys_move_cursor_key, R.bool.pref_volume_keys_move_cursor_default);
+    volumeKeysTextNavigation =
+        getBooleanPref(
+            R.string.pref_volume_keys_text_navigation_key,
+            R.bool.pref_volume_keys_text_navigation_default);
     TelegramReplyQuote.setReadWithMessage(
         getBooleanPref(
             R.string.pref_telegram_reply_quotes_key, R.bool.pref_telegram_reply_quotes_default));
@@ -6133,6 +6303,11 @@ public class SandFlyService extends AccessibilityServiceCompat
     boolean useAudioFocus =
         getBooleanPref(R.string.pref_use_audio_focus_key, R.bool.pref_use_audio_focus_default);
     pipeline.setUseAudioFocus(useAudioFocus);
+    if (speechController != null) {
+      speechController.setAudioDuckingPercent(
+          MediaVolumeDucking.percentOf(
+              prefs.getString(getString(R.string.pref_audio_ducking_level_key), null)));
+    }
 
     pipeline.setSpeechVolume(userSpeechVolume());
 
@@ -6325,6 +6500,11 @@ public class SandFlyService extends AccessibilityServiceCompat
           getBooleanPref(
               R.string.pref_speak_element_ids_key, R.bool.pref_speak_element_ids_default);
       globalVariables.setSpeakElementIds(speakElementIds);
+
+      // Update preference: speak only the digit on dialpad keys.
+      globalVariables.setDialpadDigitsOnly(
+          getBooleanPref(
+              R.string.pref_dialpad_digits_only_key, R.bool.pref_dialpad_digits_only_default));
 
       // Update preference: speak usage hints.
       boolean speakUsageHints =
@@ -6591,6 +6771,17 @@ public class SandFlyService extends AccessibilityServiceCompat
   }
 
   /**
+   * Sets the service info. On Android 11, that starts touch exploration again without the
+   * passthrough region, so the region SandFly holds is given back.
+   */
+  private void setServiceInfoKeepingPassthrough(AccessibilityServiceInfo info) {
+    setServiceInfo(info);
+    if (VERSION.SDK_INT == Build.VERSION_CODES.R && passThroughModeActor != null) {
+      passThroughModeActor.reapplyRegion();
+    }
+  }
+
+  /**
    * Attempts to change the service info flag.
    *
    * @param flags to specify the service flags to change.
@@ -6623,7 +6814,7 @@ public class SandFlyService extends AccessibilityServiceCompat
     }
 
     LogUtils.v(TAG, "Accessibility Service flag changed: 0x%X", info.flags);
-    setServiceInfo(info);
+    setServiceInfoKeepingPassthrough(info);
     if ((flags & TOUCH_EXPLORATION_SETUP_FLAGS) != 0) {
       forgetTouchInteraction("touch exploration set up again");
     }
@@ -7252,11 +7443,17 @@ public class SandFlyService extends AccessibilityServiceCompat
   }
 
   /**
-   * Gives two-finger swipes to SandFly while Quick Tasks with a two-finger swipe are on, and back
-   * to the app when they end, where Handle two-finger swipes in SandFly is off and Android detects
-   * the gestures. SandFly's own gesture detection switches at the first finger of each touch.
+   * Gives two-finger swipes to SandFly while Quick Tasks or NVDA Remote gesture keys with a
+   * two-finger swipe are on, and back to the app when they end, where Handle two-finger swipes in
+   * SandFly is off and Android detects the gestures. SandFly's own gesture detection switches at
+   * the first finger of each touch. Main thread.
    */
+  public void updateTwoFingerSwipesTaken() {
+    onQuickTasksTakeTwoFingerSwipes(QuickTasks.takesTwoFingerSwipes());
+  }
+
   private void onQuickTasksTakeTwoFingerSwipes(boolean taking) {
+    taking = taking || GestureKeys.takesTwoFingerSwipes();
     if (prefs == null
         || !FeatureSupport.isMultiFingerGestureSupported()
         || shouldUseSandFlyGestureDetection()
@@ -7288,7 +7485,7 @@ public class SandFlyService extends AccessibilityServiceCompat
       // interaction controller will be affected.
       boolean changed = (info.flags & FLAG_SERVICE_HANDLES_DOUBLE_TAP) == 0;
       info.flags |= FLAG_SERVICE_HANDLES_DOUBLE_TAP;
-      setServiceInfo(info);
+      setServiceInfoKeepingPassthrough(info);
       if (changed) {
         forgetTouchInteraction("touch exploration set up again");
       }

@@ -16,6 +16,7 @@
 
 package io.github.aaron_gh.sandfly.screenreader.speechdictionary
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
@@ -29,6 +30,7 @@ import io.github.aaron_gh.sandfly.screenreader.notifications.RowAction
 import io.github.aaron_gh.sandfly.screenreader.notifications.TextMatch
 import io.github.aaron_gh.sandfly.screenreader.preference.base.focusAfterLayout
 import io.github.aaron_gh.sandfly.utils.output.FailoverTextToSpeech
+import java.util.Locale
 
 /** Speech > Speech dictionary: the entries, each with the app and the speech engine it is used with. */
 class SpeechDictionaryFragment :
@@ -41,6 +43,30 @@ class SpeechDictionaryFragment :
   override fun read(): List<DictionaryEntry> = SpeechDictionary.read(prefs)
 
   override fun write(entries: List<DictionaryEntry>) = SpeechDictionary.write(prefs, entries)
+
+  /**
+   * Ignore Arabic diacritics and letter forms, shown when the app or the device is in Arabic, when
+   * an entry has Arabic text, or while it is on.
+   */
+  override fun addOptions(screen: PreferenceGroup, entries: List<DictionaryEntry>) {
+    val context = requireContext()
+    val key = getString(R.string.pref_speech_dictionary_arabic_forms_key)
+    val on = SpeechDictionary.ignoresArabicForms(context, prefs)
+    val arabic =
+      on ||
+        isArabic(context.resources.configuration.locales[0]) ||
+        isArabic(Resources.getSystem().configuration.locales[0]) ||
+        entries.any { ArabicMatching.hasArabic(it.replacement.find) }
+    if (!arabic) return
+    screen.switch(getString(R.string.title_pref_speech_dictionary_arabic_forms), on) {
+      prefs.edit().putBoolean(key, it).apply()
+    }.also {
+      it.key = key
+      it.summary = getString(R.string.summary_pref_speech_dictionary_arabic_forms)
+    }
+  }
+
+  private fun isArabic(locale: Locale?): Boolean = locale?.language == "ar"
 }
 
 /** Braille > Braille dictionary: the entries, each with the app it is used in. */
@@ -101,6 +127,9 @@ abstract class DictionaryFragment(
 
   protected abstract fun write(entries: List<DictionaryEntry>)
 
+  /** Adds the dictionary's own settings to its screen, which lists [entries]. */
+  protected open fun addOptions(screen: PreferenceGroup, entries: List<DictionaryEntry>) {}
+
   // The entries and their editors are read as written.
   override fun onStart() {
     super.onStart()
@@ -146,6 +175,7 @@ abstract class DictionaryFragment(
         }
       }
     }
+    addOptions(screen, entries)
     val byApp = entries.groupBy { it.app }
     val apps =
       byApp.filterKeys { it.isNotEmpty() }.map { (app, group) -> Triple(app, appTitle(group), group.size) }
@@ -154,7 +184,21 @@ abstract class DictionaryFragment(
     for ((app, name, count) in listOf(Triple("", allApps, byApp[""].orEmpty().size)) + apps) {
       val key = "$APP_ROW$app"
       val summary = resources.getQuantityString(R.plurals.speech_dictionary_entry_count, count, count)
-      screen.link(name, summary, javaClass) {
+      // Accessibility actions only; a tap opens the entries.
+      val actions = buildList {
+        if (count > 0) {
+          add(RowAction(getString(R.string.confirm_delete)) { deleteApp(app, name, count) })
+          if (ItemFileLauncher.isAvailable) {
+            add(RowAction(getString(R.string.item_file_export)) {
+              files.export("${getString(titleRes)} - $name") { ItemFiles.exportDictionary(it, kind, app) }
+            })
+          }
+        }
+        if (app.isEmpty() && ItemFileLauncher.isAvailable) {
+          add(RowAction(getString(R.string.item_file_import)) { files.importFile() })
+        }
+      }
+      screen.link(name, summary, javaClass, actions) {
         putString(ARG_APP, app)
         if (app.isNotEmpty()) putString(ARG_APP_NAME, name)
       }.also {
@@ -165,6 +209,26 @@ abstract class DictionaryFragment(
           false
         }
       }
+    }
+  }
+
+  /**
+   * Deletes the [count] entries of [app], empty for All apps, named [name], after asking. Focus goes
+   * to the row of All apps again, or for an app, to the row after it, or before it for the last.
+   */
+  private fun deleteApp(app: String, name: String, count: Int) {
+    val message = resources.getQuantityString(R.plurals.speech_dictionary_delete_entries, count, count, name)
+    confirm(message, R.string.confirm_delete) {
+      if (!isAdded) return@confirm
+      val screen = preferenceScreen
+      val rows =
+        (0 until screen.preferenceCount).map { screen.getPreference(it) }.filter { it.key?.startsWith(APP_ROW) == true }
+      val index = rows.indexOfFirst { it.key == "$APP_ROW$app" }
+      val next = if (app.isEmpty()) rows.getOrNull(index) else rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1)
+      save(read().filter { it.app != app })
+      // The rows that stay are the same rows, updated in place.
+      val list = listView
+      if (next != null && list != null) focusAfterLayout(list, next, null)
     }
   }
 
@@ -307,7 +371,12 @@ abstract class DictionaryFragment(
         if (engine.isEmpty()) getString(R.string.speech_dictionary_all_engines)
         else FailoverTextToSpeech.getEngineDisplayName(context, engine)
       }
-    return DialogChoice(getString(R.string.title_pref_tts_engine), names, packages.indexOf(current)) to packages
+    return DialogChoice(
+      getString(R.string.title_pref_tts_engine),
+      names,
+      packages.indexOf(current),
+      labelInValue = true,
+    ) to packages
   }
 
   private fun save(entries: List<DictionaryEntry>) {

@@ -23,18 +23,24 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.format.Formatter;
 import android.widget.Toast;
+import androidx.preference.MultiSelectListPreference;
 import androidx.preference.Preference;
 import io.github.aaron_gh.sandfly.screenreader.R;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.KeypadKeys;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.SandFlyKeyboardHost;
+import io.github.aaron_gh.sandfly.screenreader.keyboard.SpeakPasswordSetting;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.SpellDictionaries;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.SpellingSettings;
 import io.github.aaron_gh.sandfly.screenreader.keyboard.words.WordLanguage;
+import io.github.aaron_gh.sandfly.screenreader.preference.base.TypingMethodPrefFragment.TypingMethodPref;
+import io.github.aaron_gh.sandfly.screenreader.selector.TypingMethodControl;
+import io.github.aaron_gh.sandfly.screenreader.shizuku.ShizukuGrants;
 import io.github.aaron_gh.sandfly.utils.FormFactorUtils;
 import io.github.aaron_gh.sandfly.utils.PreferenceSettingsUtils;
 import io.github.aaron_gh.sandfly.utils.SharedPreferencesUtils;
 import io.github.aaron_gh.sandfly.utils.material.A11yAlertDialogWrapper;
 import io.github.aaron_gh.sandfly.utils.monitor.InputDeviceMonitor;
+import java.util.List;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function2;
 
@@ -59,6 +65,19 @@ public class TypingFragment extends SandFlyLatencyReductionPreferenceFragment {
   @Override
   public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
     super.onCreatePreferences(savedInstanceState, rootKey);
+    MultiSelectListPreference typingMethods =
+        (MultiSelectListPreference) findPreferenceByResId(R.string.pref_typing_methods_listed_key);
+    if (typingMethods != null) {
+      List<TypingMethodPref> supported = TypingMethodControl.supported(getResources());
+      CharSequence[] entries = new CharSequence[supported.size()];
+      CharSequence[] values = new CharSequence[supported.size()];
+      for (int i = 0; i < supported.size(); i++) {
+        entries[i] = getString(supported.get(i).getTitleId());
+        values[i] = String.valueOf(supported.get(i).getMethod());
+      }
+      typingMethods.setEntries(entries);
+      typingMethods.setEntryValues(values);
+    }
     Preference deleteLearned =
         findPreferenceByResId(R.string.pref_sandfly_keyboard_delete_learned_words_key);
     if (deleteLearned != null) {
@@ -99,6 +118,7 @@ public class TypingFragment extends SandFlyLatencyReductionPreferenceFragment {
   public void onResume() {
     super.onResume();
     updatePhysicalKeyboardPreference();
+    updateSpeakPasswordKeysPreference();
     SpellDictionaries.addListener(dictionaryListener);
     Context context = getContext();
     if (context != null) {
@@ -214,6 +234,41 @@ public class TypingFragment extends SandFlyLatencyReductionPreferenceFragment {
     if (delete != null) {
       delete.setVisible(downloaded);
     }
+  }
+
+  /**
+   * Speak password keys without headphones shows Android's secure setting speak_password, and
+   * turning it on or off writes 1 or 0. Without WRITE_SECURE_SETTINGS, the summary has the adb
+   * command, which the actions menu copies, and the switch is disabled unless Shizuku is running,
+   * which grants the permission when the switch is changed.
+   */
+  private void updateSpeakPasswordKeysPreference() {
+    Context context = getContext();
+    Preference preference = findPreferenceByResId(R.string.pref_speak_password_keys_key);
+    if (context == null || !(preference instanceof CommandSwitchPreference)) {
+      return;
+    }
+    CommandSwitchPreference pref = (CommandSwitchPreference) preference;
+    boolean canChange = SpeakPasswordSetting.canChange(context);
+    String command = SpeakPasswordSetting.grantCommand(context);
+    pref.setChecked(SpeakPasswordSetting.isOn(context));
+    pref.setEnabled(canChange || ShizukuGrants.INSTANCE.isReady());
+    pref.setCommand(canChange ? null : command);
+    pref.setSummary(
+        canChange ? null : getString(R.string.summary_pref_speakerphone_needs_permission, command));
+    Context appContext = context.getApplicationContext();
+    pref.setOnToggle(
+        (checked, done) ->
+            ShizukuGrants.INSTANCE.request(
+                appContext,
+                ShizukuGrants.Grant.WRITE_SECURE_SETTINGS,
+                granted -> {
+                  done.accept(granted && SpeakPasswordSetting.set(appContext, checked));
+                  if (isAdded()) {
+                    updateSpeakPasswordKeysPreference();
+                  }
+                  return Unit.INSTANCE;
+                }));
   }
 
   /**

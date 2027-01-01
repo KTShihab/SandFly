@@ -32,6 +32,7 @@ import io.github.aaron_gh.sandfly.brailleime.BrailleImeLog;
 import io.github.aaron_gh.sandfly.brailleime.Utils;
 import io.github.aaron_gh.sandfly.brailleime.input.Swipe.Direction;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Iterables;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.Collections;
 import java.util.HashMap;
@@ -97,9 +98,10 @@ class MultitouchHandler {
 
   /**
    * A Swipe is not recognizable if the distance from initial to final point in the dominant
-   * direction does not exceed the following threshold.
+   * direction does not exceed the following threshold. TalkBack's 9 mm missed quick, short
+   * swipes; at 5 mm, the most a tap may move, there is no gap between a tap and a swipe.
    */
-  private static final int SWIPE_MIN_DISTANCE_MM = 9;
+  private static final int SWIPE_MIN_DISTANCE_MM = 5;
 
   /**
    * Pointers held for this duration, without additional pointers added or removed, qualify as a
@@ -146,6 +148,12 @@ class MultitouchHandler {
   private float swipeMinDistancePixels;
 
   private long longHoldDurationMinMillis;
+
+  /**
+   * How long fingers stay down, with none added or lifted, before they are held for a hold-and-swipe
+   * gesture, in milliseconds.
+   */
+  private long holdDelayMillis = ViewConfiguration.getLongPressTimeout();
 
   /** Where a finger that goes down is ignored until it lifts, or null to ignore none. */
   @Nullable private IgnoredArea ignoredArea;
@@ -247,6 +255,16 @@ class MultitouchHandler {
     this.dotFinder = dotFinder;
   }
 
+  /**
+   * Sets how long fingers stay down, with none added or lifted, before they are held for a
+   * hold-and-swipe gesture, in milliseconds; 0 or less uses the touch and hold delay of the system.
+   * Change it only at the start of a gesture, as the first finger goes down.
+   */
+  void setHoldDelayMillis(long holdDelayMillis) {
+    this.holdDelayMillis =
+        holdDelayMillis > 0 ? holdDelayMillis : ViewConfiguration.getLongPressTimeout();
+  }
+
   /** Gets the accumulation mode. */
   boolean isAccumulationMode() {
     return isAccumulationMode;
@@ -308,7 +326,7 @@ class MultitouchHandler {
             }
             Optional<PointerWithHistory> inactivePointHistory =
                 getLastRecentlyInactivatedPointsHistory(
-                    SystemClock.uptimeMillis() - ViewConfiguration.getLongPressTimeout());
+                    SystemClock.uptimeMillis() - holdDelayMillis);
             if (inactivePointHistory.isPresent()
                 && !inactivePointHistory.get().isHoldInProgress
                 && !holdRecognizer.isHoldRecognized(getActivePoints().size() + 1)) {
@@ -425,6 +443,10 @@ class MultitouchHandler {
           PointerWithHistory pointerWithHistory = activePointers.get(pointerId);
           pointerWithHistory.updateCurrentPoint(
               (int) event.getX(pointerIndex), (int) event.getY(pointerIndex));
+          if (pointerWithHistory.momentLeftTapArea < 0
+              && pointerWithHistory.distanceMoved() > tapMaxDistancePixels) {
+            pointerWithHistory.momentLeftTapArea = eventTime;
+          }
           activePointers.replace(pointerId, pointerWithHistory);
         }
       }
@@ -449,7 +471,7 @@ class MultitouchHandler {
       if (!closingChordIds.isEmpty()) {
         nextChord.add(pointerWithHistory);
       }
-      handler.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout());
+      handler.postDelayed(holdRunnable, holdDelayMillis);
       handler.postDelayed(longHoldRunnable, longHoldDurationMinMillis);
       if (isQuickCalibrationTiming()) {
         handler.postDelayed(quickCalibrationRunnable, QuickCalibration.SETTLE_MS);
@@ -459,15 +481,16 @@ class MultitouchHandler {
       handler.removeCallbacksAndMessages(null);
     } else if (action == MotionEvent.ACTION_POINTER_UP) {
       // ACTION_POINTER_UP: non-final pointer was released.
+      PointerWithHistory lifted = activePointers.get(actionPointerId);
       transferPointerToInactive(actionPointerId, eventTime);
       handler.removeCallbacksAndMessages(null);
-      handler.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout());
+      handler.postDelayed(holdRunnable, holdDelayMillis);
       handler.postDelayed(longHoldRunnable, longHoldDurationMinMillis);
       if (closingChordIds.remove(actionPointerId)) {
         if (closingChordIds.isEmpty()) {
           finishClosingChord(eventTime);
         }
-      } else {
+      } else if (!finishSwipeBeforeNextGesture(lifted)) {
         // After the holds are scheduled: a hold and swipe cancels them.
         holdAndSwipe(eventTime);
       }
@@ -477,6 +500,7 @@ class MultitouchHandler {
         clearPointerCollections();
       } else {
         // If no previous callback is processed.
+        PointerWithHistory lifted = activePointers.get(actionPointerId);
         transferPointerToInactive(actionPointerId, eventTime);
         if (!closingChordIds.isEmpty()) {
           // The chord before lifted last, after the overlapping one: type them in order.
@@ -484,6 +508,7 @@ class MultitouchHandler {
           finishClosingChord(eventTime);
         }
         nextChord.clear();
+        finishSwipeBeforeNextGesture(lifted);
         if (inactivePointers.isEmpty()) {
           clearPointerCollections();
           handler.removeCallbacksAndMessages(null);
@@ -672,6 +697,44 @@ class MultitouchHandler {
   }
 
   /**
+   * Types the swipe of [lifted], a finger that just lifted, on its own when the next gesture began
+   * before it lifted: every other finger went down after [lifted] had moved further than a tap, and
+   * hasn't moved further than a tap itself. Fast typists start the next chord or swipe before the
+   * lift of a quick swipe is reported. Returns whether the swipe was typed and [lifted] forgotten.
+   */
+  private boolean finishSwipeBeforeNextGesture(@Nullable PointerWithHistory lifted) {
+    if (lifted == null
+        || isProcessed
+        || lifted.isHoldInProgress
+        || lifted.momentLeftTapArea < 0
+        || activePointers.size() + inactivePointers.size() < 2) {
+      return false;
+    }
+    for (PointerWithHistory pointer :
+        Iterables.concat(activePointers.values(), inactivePointers.values())) {
+      if (pointer != lifted
+          && (pointer.isHoldInProgress
+              || pointer.momentMadeInitial <= lifted.momentLeftTapArea
+              || pointer.distanceMoved() > tapMaxDistancePixels)) {
+        return false;
+      }
+    }
+    Optional<Swipe> swipe = createSwipe(Optional.of(lifted), ImmutableList.of(lifted));
+    if (swipe.isEmpty()) {
+      return false;
+    }
+    inactivePointers.values().removeIf(pointer -> pointer == lifted);
+    nextChord.remove(lifted);
+    BrailleImeLog.d(TAG, "swipe before the next gesture is decided.");
+    boolean processed =
+        multitouchResultListener.detect(
+            Optional.of(
+                MultitouchResult.createSwipe(swipe.get(), ImmutableList.of(lifted.pointInitial))));
+    BrailleImeLog.d(TAG, "swipe before the next gesture result: " + processed);
+    return true;
+  }
+
+  /**
    * Types the chord whose last finger lifted at [eventTime] while the next chord is down, and
    * forgets its fingers, so that the next chord is decided on its own.
    */
@@ -768,6 +831,8 @@ class MultitouchHandler {
     boolean isHoldInProgress;
     // Whether the finger lifted as part of a hold-and-swipe gesture that was decided.
     boolean isSwipeDecided;
+    // When the finger first moved further than a tap may move, or -1 while it hasn't.
+    long momentLeftTapArea = -1;
 
     private PointerWithHistory(int pointerId, PointF pointInitial, long initialEventTime) {
       this.pointerId = pointerId;

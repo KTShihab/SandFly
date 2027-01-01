@@ -72,6 +72,24 @@ public class ContentHelper {
   private final TranslatorManager translatorManager;
   private final WrapStrategyRetriever wrapStrategyRetriever;
   private final Supplier<BrailleCharacter> cursorDots;
+  private final Supplier<BrailleCharacter> reviewCursorDots;
+
+  /** Whether the content is the review cursor's line, whose cursor has the review cursor dots. */
+  private boolean reviewCursor;
+
+  /** The rows after the line of a multi-line display that pages, and their width; 0 otherwise. */
+  private int pageRows;
+
+  private int pageRowWidth;
+
+  /** The source of the content shown before, to keep a text field's page while typing in it. */
+  @Nullable private Source lastSource;
+
+  /** Sets the rows of a multi-line display that pages, or 0 for a single line. */
+  public void setPage(int rowWidth, int rows) {
+    pageRowWidth = rowWidth;
+    pageRows = rows;
+  }
 
   /** Rows of a multi-line display after the shown line, as cell ranges, for routing keys. */
   private List<int[]> rowsAfterWindow = new ArrayList<>();
@@ -96,9 +114,19 @@ public class ContentHelper {
       TranslatorManager translatorManager,
       WrapStrategyRetriever wrapStrategyRetriever,
       Supplier<BrailleCharacter> cursorDots) {
+    this(translatorManager, wrapStrategyRetriever, cursorDots, cursorDots);
+  }
+
+  /** {@code reviewCursorDots} gives the dots of the review cursor. */
+  public ContentHelper(
+      TranslatorManager translatorManager,
+      WrapStrategyRetriever wrapStrategyRetriever,
+      Supplier<BrailleCharacter> cursorDots,
+      Supplier<BrailleCharacter> reviewCursorDots) {
     this.translatorManager = translatorManager;
     this.wrapStrategyRetriever = wrapStrategyRetriever;
     this.cursorDots = cursorDots;
+    this.reviewCursorDots = reviewCursorDots;
   }
 
   public ContentHelper(TranslatorManager translatorManager, WrapStrategy wrapStrategy) {
@@ -125,7 +153,8 @@ public class ContentHelper {
         /* endOfInput= */ 0,
         isSplitParagraphs,
         translationResult,
-        Source.DEFAULT);
+        Source.DEFAULT,
+        DisplaySpans.isReviewCursor(text));
   }
 
   /** Generates display info needed by a displayer. */
@@ -138,7 +167,40 @@ public class ContentHelper {
       boolean isSplitParagraphs,
       TranslationResult translationResult,
       Source source) {
+    return generateDisplayInfo(
+        panStrategy,
+        selection,
+        beginningOfInput,
+        endOfInput,
+        isSplitParagraphs,
+        translationResult,
+        source,
+        /* reviewCursor= */ false);
+  }
+
+  private DisplayInfo generateDisplayInfo(
+      int panStrategy,
+      SelectionRange selection,
+      int beginningOfInput,
+      int endOfInput,
+      boolean isSplitParagraphs,
+      TranslationResult translationResult,
+      Source source,
+      boolean reviewCursor) {
+    this.reviewCursor = reviewCursor;
     WrapStrategy wrapStrategy = wrapStrategyRetriever.getWrapStrategy();
+    // A text field's page on a multi-line display, kept while its cursor stays on it.
+    int keptPageStart = -1;
+    byte[] cellsBeforePage = null;
+    if (pageRows > 0
+        && source == Source.IME
+        && lastSource == Source.IME
+        && currentTranslationResult != null) {
+      keptPageStart = wrapStrategy.getDisplayStart();
+      cellsBeforePage =
+          brailleContent.subword(0, min(keptPageStart, brailleContent.size())).toByteArray();
+    }
+    lastSource = source;
     int newPanPosition =
         getPanPosition(
             panStrategy,
@@ -160,6 +222,9 @@ public class ContentHelper {
       wrapStrategy.panTo(newPanPosition, /* fix= */ false);
     } else {
       wrapStrategy.panTo(selection.end, /* fix= */ true);
+      if (cellsBeforePage != null) {
+        keepPage(wrapStrategy, keptPageStart, cellsBeforePage, selection.end);
+      }
     }
     return getDisplayInfo(
         translationResult.text(),
@@ -234,6 +299,80 @@ public class ContentHelper {
         RowWrapper.wrap(brailleContent, forcedBreaks(), start, width, maxRows);
     rowsAfterWindow = result.rows;
     return result;
+  }
+
+  /**
+   * The first cell of the content after a page of a multi-line display: the shown line, then
+   * {@code maxRows} rows of {@code width} cells. Blank cells after the page are skipped.
+   */
+  public int pageEnd(int width, int maxRows) {
+    if (currentTranslationResult == null) {
+      return 0;
+    }
+    int start = wrapStrategyRetriever.getWrapStrategy().getNextLineStart();
+    RowWrapper.Result result =
+        RowWrapper.wrap(brailleContent, forcedBreaks(), start, width, maxRows);
+    int end = result.rows.isEmpty() ? start : result.rows.get(result.rows.size() - 1)[1];
+    while (end < brailleContent.size() && brailleContent.get(end).isEmpty()) {
+      end++;
+    }
+    return end;
+  }
+
+  /**
+   * Shows the page from {@code pageStart} again if the content before it is unchanged and the
+   * cursor at {@code cursor} is still on it, so that typing doesn't move the line to the top.
+   */
+  private void keepPage(
+      WrapStrategy wrapStrategy, int pageStart, byte[] cellsBeforePage, int cursor) {
+    if (pageStart > brailleContent.size()
+        || !java.util.Arrays.equals(
+            cellsBeforePage, brailleContent.subword(0, pageStart).toByteArray())) {
+      return;
+    }
+    int cursorLine = wrapStrategy.getDisplayStart();
+    wrapStrategy.panToLineStart(pageStart);
+    int start = wrapStrategy.getDisplayStart();
+    int end = pageEnd(pageRowWidth, pageRows);
+    boolean onPage =
+        cursor >= start && (cursor < end || (cursor == end && end >= brailleContent.size() - 1));
+    if (!onPage) {
+      wrapStrategy.panTo(cursorLine, /* fix= */ true);
+    }
+  }
+
+  /** The first cell of the shown line. */
+  public int displayStart() {
+    return currentTranslationResult == null
+        ? 0
+        : wrapStrategyRetriever.getWrapStrategy().getDisplayStart();
+  }
+
+  /** Shows the line that starts at cell {@code position}, or returns null if there is no content. */
+  @Nullable
+  public DisplayInfo panTo(int position, Source source) {
+    if (currentTranslationResult == null) {
+      return null;
+    }
+    WrapStrategy wrapStrategy = wrapStrategyRetriever.getWrapStrategy();
+    wrapStrategy.panToLineStart(position);
+    return getDisplayInfo(
+        currentTranslationResult.text(),
+        wrapStrategy.getDisplayStart(),
+        wrapStrategy.getDisplayEnd(),
+        currentTranslationResult.brailleToTextPositions(),
+        source);
+  }
+
+  /** Whether the content continues before the shown part. */
+  public boolean hasTextBefore() {
+    return currentTranslationResult != null && wrapStrategyRetriever.getWrapStrategy().canPanUp();
+  }
+
+  /** Whether the content continues after the shown part. */
+  public boolean hasTextAfter() {
+    return currentTranslationResult != null
+        && wrapStrategyRetriever.getWrapStrategy().canPanDown();
   }
 
   /** The cells of a range of the content, with dots for cursors and selections. */
@@ -442,7 +581,10 @@ public class ContentHelper {
     }
     if (start == end) {
       overlaidBrailleContent.set(
-          start, overlaidBrailleContent.get(start).union(cursorDots.get()));
+          start,
+          overlaidBrailleContent
+              .get(start)
+              .union(reviewCursor ? reviewCursorDots.get() : cursorDots.get()));
     } else {
       for (int i = min(start, end); i < max(start, end) && i < overlaidBrailleContent.size(); ++i) {
         brailleContent.set(i, brailleContent.get(i).union(SELECTION_DOTS));

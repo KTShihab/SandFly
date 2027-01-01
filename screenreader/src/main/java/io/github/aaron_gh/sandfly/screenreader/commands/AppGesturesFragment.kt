@@ -31,7 +31,11 @@ import io.github.aaron_gh.sandfly.screenreader.backup.ItemFiles
 import io.github.aaron_gh.sandfly.screenreader.gesture.AppGestures
 import io.github.aaron_gh.sandfly.screenreader.gesture.GestureProfiles
 import io.github.aaron_gh.sandfly.screenreader.gesture.SwipesBeforeLift
+import io.github.aaron_gh.sandfly.screenreader.gesture.TwoFingerSwipes
+import io.github.aaron_gh.sandfly.screenreader.keyboard.KeyComboManager
 import io.github.aaron_gh.sandfly.screenreader.keyboard.KeyComboModel
+import io.github.aaron_gh.sandfly.screenreader.macros.MacroFragment
+import io.github.aaron_gh.sandfly.screenreader.macros.Macros
 import io.github.aaron_gh.sandfly.screenreader.notifications.NotificationCodeFragment
 import io.github.aaron_gh.sandfly.screenreader.notifications.NotificationReader
 import io.github.aaron_gh.sandfly.screenreader.preference.SandFlyPreferencesActivity
@@ -116,6 +120,9 @@ class AppGestureFragment : GestureCommandsFragment(R.string.title_pref_app_gestu
   override fun getTitle(): CharSequence =
     app?.name ?: NotificationReader.appName(requireContext(), packageName)
 
+  override fun handlesTwoFingerSwipes(): Boolean =
+    TwoFingerSwipes.isOnIn(requireContext(), app?.twoFingerSwipes)
+
   override fun build(screen: PreferenceGroup) {
     val gestures = app?.gestures.orEmpty()
     // Opens the row of the gesture performed.
@@ -142,6 +149,19 @@ class AppGestureFragment : GestureCommandsFragment(R.string.title_pref_app_gestu
         }
       )
     }
+    if (TwoFingerSwipes.isSupported()) {
+      screen.addPreference(
+        TwoFingerSwipesSwitch.create(requireContext(), app?.twoFingerSwipes) { value ->
+          val all = AppGestures.read(prefs)
+          val changed =
+            all[packageName]?.copy(twoFingerSwipes = value)
+              ?: AppGestures.App(getTitle().toString(), emptyMap(), twoFingerSwipes = value)
+          AppGestures.write(prefs, all + (packageName to changed))
+          // The two-finger swipes are listed only while SandFly handles them.
+          rebuild()
+        }
+      )
+    }
     // The categories and rows of the Gestures screen, with the list of commands it opens.
     for (category in categories) {
       addCategory(screen, category)
@@ -160,6 +180,8 @@ class AppGestureFragment : GestureCommandsFragment(R.string.title_pref_app_gestu
         save(keys = keys - name)
       }
     }
+
+    addMacros(screen, manager)
 
     if (ItemFileLauncher.isAvailable && app != null) {
       screen.action(getString(R.string.item_file_export)) {
@@ -189,6 +211,69 @@ class AppGestureFragment : GestureCommandsFragment(R.string.title_pref_app_gestu
       }
     }
     collapseCategories(screen)
+  }
+
+  /**
+   * Adds the Macros category: Add macro, which makes a macro that runs only in this app, then the
+   * macros of the app, each opening its screen, with the gestures and keyboard shortcuts that run it
+   * while the app is in front. They are set on the screen of the macro, in Gestures and keyboard
+   * shortcut, or in the rows of this screen, which show the command each gesture runs.
+   */
+  private fun addMacros(screen: PreferenceGroup, manager: KeyComboManager) {
+    val context = requireContext()
+    val category = screen.category(R.string.title_pref_macros)
+    category.action(getString(R.string.macro_add)) { addMacro() }
+    val macros = Macros.read(prefs).filter { it.app == packageName }
+    if (macros.isEmpty()) return
+    val app = app
+    val rows = slots
+    val gestureKeys = rows.map { it.baseKey }
+    val names = rows.associate { it.baseKey to it.name }
+    val elsewhere = rows.associate { it.baseKey to it.value(context, prefs) }
+    val model = manager.keyComboModel
+    for (macro in macros) {
+      val command = Macros.commandOf(macro.id)
+      val gestures =
+        AppGestures.gesturesRunning(app, gestureKeys, command) { elsewhere[it].orEmpty() }.mapNotNull { names[it] }
+      // The keyboard shortcut of the macro everywhere, by the name the keys of apps are kept under.
+      val everywhere =
+        model
+          ?.getKeyComboForKey(Commands.shortcutKey(command))
+          ?.takeIf { it.keyComboCode != KeyComboModel.KEY_COMBO_CODE_UNASSIGNED.toLong() }
+          ?.let { AppGestures.keyName(it) }
+      val keys =
+        AppGestures.keysRunning(app, command, everywhere).mapNotNull { name ->
+          AppGestures.keyCombo(name)?.let { manager.getKeyComboStringRepresentation(it) }
+        }
+      val summary = (gestures + keys).joinToString(", ").ifEmpty { null }
+      category.link(macro.name, summary, MacroFragment::class.java) {
+        putString(MacroFragment.ARG_MACRO, macro.id)
+      }.key = "app_macro_${macro.id}"
+    }
+  }
+
+  /**
+   * Asks for the name of a new macro that runs only in this app, and opens it. The app is added to
+   * Gestures in apps, as Add app adds it, so that the macro is listed there.
+   */
+  private fun addMacro() {
+    askText(getString(R.string.macro_add), hint = getString(R.string.menu_name)) { name, _, _ ->
+      val trimmed = name.trim()
+      if (trimmed.isEmpty()) return@askText ""
+      val all = AppGestures.read(prefs)
+      if (packageName !in all) {
+        AppGestures.write(prefs, all + (packageName to AppGestures.App(getTitle().toString(), emptyMap())))
+      }
+      val macro = Macros.add(prefs, trimmed, packageName)
+      rebuild()
+      onPreferenceTreeClick(
+        Preference(requireContext()).apply {
+          fragment = MacroFragment::class.java.name
+          extras.putString(MacroFragment.ARG_MACRO, macro.id)
+        }
+      )
+      null
+    }
   }
 
   private fun addCategory(parent: PreferenceGroup, category: CommandBindings.GestureCategory) {

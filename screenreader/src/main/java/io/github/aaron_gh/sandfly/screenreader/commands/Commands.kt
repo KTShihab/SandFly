@@ -16,6 +16,7 @@
 
 package io.github.aaron_gh.sandfly.screenreader.commands
 
+import io.github.aaron_gh.sandfly.screenreader.keypresses.KeyPresses
 import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
@@ -24,6 +25,7 @@ import io.github.aaron_gh.sandfly.screenreader.R
 import io.github.aaron_gh.sandfly.screenreader.actor.GestureReporter
 import io.github.aaron_gh.sandfly.screenreader.actor.ImageCaptioner
 import io.github.aaron_gh.sandfly.screenreader.actor.gemini.GeminiConfiguration
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetCommands
 import io.github.aaron_gh.sandfly.screenreader.flags.FeatureFlagReader
 import io.github.aaron_gh.sandfly.screenreader.gesture.AccessibilityShortcutActions
 import io.github.aaron_gh.sandfly.screenreader.gesture.AppShortcutActions
@@ -202,14 +204,16 @@ object Commands {
 
   /**
    * Returns the commands available on this device, by category, ending with Scripts, Custom menus,
-   * Macros, Gesture profiles, Voice profiles, Open app, App shortcuts and Accessibility shortcuts.
+   * Macros, App widgets, Gesture profiles, Voice profiles, Open app, App shortcuts and
+   * Accessibility shortcuts.
    */
   @JvmStatic
   fun categories(context: Context): List<Category> = Builder(context, withApps = true).build()
 
   /**
    * Returns the commands available on this device, by category, without Scripts, Custom menus,
-   * Macros, Gesture profiles, Voice profiles, Open app, App shortcuts and Accessibility shortcuts.
+   * Macros, App widgets, Gesture profiles, Voice profiles, Open app, App shortcuts and
+   * Accessibility shortcuts.
    */
   private fun categoriesWithoutApps(context: Context): List<Category> =
     Builder(context, withApps = false).build()
@@ -250,6 +254,9 @@ object Commands {
       return Command(value, it, keyboardAction = null)
     }
     macroLabel(context, value)?.let {
+      return Command(value, it, keyboardAction = null)
+    }
+    AppWidgetCommands.label(context, value)?.let {
       return Command(value, it, keyboardAction = null)
     }
     scriptCommandLabel(context, value)?.let {
@@ -320,6 +327,7 @@ object Commands {
       ?: readingControlListLabel(context, value)
       ?: customMenuLabel(context, value)
       ?: macroLabel(context, value)
+      ?: AppWidgetCommands.label(context, value)
       ?: scriptCommandLabel(context, value)
       ?: ReadingControlCommands.selectionLabel(context, value)
       ?: voiceProfileLabel(context, value)
@@ -421,6 +429,7 @@ object Commands {
         scripts()
         customMenus()
         macros()
+        appWidgets()
         gestureProfiles()
         brailleCommandProfiles()
         readingControlLists()
@@ -1060,6 +1069,10 @@ object Commands {
           R.string.shortcut_delete_to_end_of_document,
         )
         gesture(R.string.shortcut_value_character_count, R.string.shortcut_character_count)
+        gesture(
+          R.string.shortcut_value_character_count_of_focused_item,
+          R.string.shortcut_character_count_of_focused_item,
+        )
         gesture(R.string.shortcut_value_read_text_field, R.string.shortcut_read_text_field)
         gesture(
           R.string.shortcut_value_translate_text_field,
@@ -1140,6 +1153,11 @@ object Commands {
         gesture(R.string.shortcut_value_dictate, R.string.shortcut_dictate)
         gesture(R.string.shortcut_value_voice_editing, R.string.shortcut_voice_editing)
         gesture(
+          R.string.shortcut_value_typing_method_menu,
+          R.string.shortcut_typing_method_menu,
+          available = !FormFactorUtils.isAndroidTv(),
+        )
+        gesture(
           R.string.shortcut_value_switch_keyboard,
           R.string.shortcut_switch_keyboard,
           available = FeatureSupport.supportSwitchToInputMethod(),
@@ -1211,6 +1229,12 @@ object Commands {
         gesture(R.string.shortcut_value_write_app_name, R.string.shortcut_write_app_name)
         gesture(R.string.shortcut_value_braille_app_name, R.string.shortcut_braille_app_name)
         gesture(R.string.shortcut_value_keyboard_app_name, R.string.shortcut_keyboard_app_name)
+        gesture(
+          R.string.shortcut_value_braille_command_line,
+          R.string.shortcut_braille_command_line,
+          available = !wear,
+        )
+        gesture(R.string.shortcut_value_keyboard_command_line, R.string.shortcut_keyboard_command_line)
         gesture(
           R.string.shortcut_value_voice_commands,
           R.string.shortcut_voice_commands,
@@ -1338,6 +1362,11 @@ object Commands {
           R.string.title_share_screenshot,
           available = screenshots,
         )
+        gesture(
+          R.string.shortcut_value_save_focused_image,
+          R.string.title_save_focused_image,
+          available = screenshots,
+        )
         // Every AI response can be reported, whichever feature gave it.
         gesture(R.string.shortcut_value_report_ai_response, R.string.shortcut_report_ai_response)
         // SandFly Pro's screen recognition commands, named by the module.
@@ -1391,6 +1420,17 @@ object Commands {
         gesture(R.string.shortcut_value_press_key_page_up, R.string.shortcut_press_key_page_up, available = !wear)
         gesture(R.string.shortcut_value_press_key_page_down, R.string.shortcut_press_key_page_down, available = !wear)
         gesture(R.string.shortcut_value_press_key_forward_delete, R.string.shortcut_press_key_forward_delete, available = !wear)
+        if (!wear) {
+          for (number in 1..12) {
+            commands.add(
+              Command(
+                KeyPresses.PRESS_PREFIX + "F" + number,
+                context.getString(R.string.shortcut_press_key_function, number),
+                keyboardAction = null,
+              )
+            )
+          }
+        }
         gesture(R.string.shortcut_value_key_modifier_control, R.string.shortcut_key_modifier_control, available = !wear)
         gesture(R.string.shortcut_value_key_modifier_alt, R.string.shortcut_key_modifier_alt, available = !wear)
         gesture(R.string.shortcut_value_key_modifier_shift, R.string.shortcut_key_modifier_shift, available = !wear)
@@ -1450,6 +1490,7 @@ object Commands {
           R.string.shortcut_braille_display_settings,
           available = display,
         )
+        gesture(R.string.shortcut_value_braille_notes, R.string.shortcut_braille_notes, available = !wear)
         keyboard(Key.TOGGLE_BRAILLE_CONTRACTED_MODE, available = display)
         keyboard(Key.TOGGLE_BRAILLE_ON_SCREEN_OVERLAY, available = display)
       }
@@ -1537,8 +1578,18 @@ object Commands {
           available = !wear,
         )
         gesture(
+          R.string.shortcut_value_nvda_remote_connect_link,
+          R.string.shortcut_nvda_remote_connect_link,
+          available = !wear,
+        )
+        gesture(
           R.string.shortcut_value_nvda_remote_switch,
           R.string.shortcut_nvda_remote_switch,
+          available = !wear,
+        )
+        gesture(
+          R.string.shortcut_value_nvda_remote_gesture_keys,
+          R.string.shortcut_nvda_remote_gesture_keys,
           available = !wear,
         )
         gesture(R.string.shortcut_value_script_commands, R.string.shortcut_script_commands)
@@ -1687,6 +1738,10 @@ object Commands {
           Command(Macros.RECORD_COMMAND, context.getString(R.string.macro_record_new), keyboardAction = null, group = others)
         )
       }
+
+    /** The Read widget command of each widget added in App widgets. */
+    private fun appWidgets() =
+      category(R.string.title_app_widgets) { commands.addAll(AppWidgetCommands.commands(context)) }
 
     private fun gestureProfiles() =
       category(R.string.title_pref_gesture_profiles) {

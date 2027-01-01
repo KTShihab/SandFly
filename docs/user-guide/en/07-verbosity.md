@@ -20,6 +20,7 @@ The **Items** group sets what SandFly says about each item:
 - **Speak grid and table information**: says rows and columns in grids, tables, and pagers laid out in rows and columns, such as a folder on a home screen. On by default. The **Tables** settings apply only while it's on. See [](#verbosity-tables).
 - **Order of item details**: the order of the name, description, type and state of an item. See [](#verbosity-item-order).
 - **Speak element IDs**: says the ID of buttons that have no label. Off by default.
+- **Speak only the digit on dialpad keys**: reads the dialpad keys of the Samsung and Google Phone apps, also during calls, as the digit alone, such as "2" for a key labelled "2 ABC". Off by default.
 
 #### Change the order of item details {#verbosity-item-order}
 
@@ -97,6 +98,7 @@ The **Announcements** group sets what SandFly says when something changes:
 - **Always speak number of list items**: says which items are showing after every scroll. Off by default. With it off, SandFly says no list position when a list scrolls.
 - **Read new items in lists**: the lists whose new items SandFly reads as they are added. See [](#reading-new-list-items).
 - **Announce full charge**: once when the battery is full while the charger is connected, **Play sound** plays the **Full charge** sound and **Speak** says "Battery fully charged". **Off** by default.
+- **Announce charging started or stopped**: when a charger is connected or disconnected, **Play sound** plays the **Charging started** or **Charging stopped** sound, and **Speak**, the default, says "Charging started" or "Charging stopped" and the battery level. Nothing plays or is said during a call.
 - **Battery level**: says the battery level, charging or not, each time it reaches a multiple of 5% or 10%, every 15 minutes, 30 minutes or hour, or, with **At chosen levels**, each time it reaches one of the levels chosen in **Battery levels to announce**. Nothing is said while the screen is off: a level reached or an interval ended while it was off is said when the screen turns on. Off by default.
 - **Battery levels to announce**: shown while **Battery level** is **At chosen levels**. The levels, from 5% to 95% in steps of 5%, at which the battery level is said, going down and while charging. None are chosen by default.
 - **Battery level voice**: the voice for **Battery level**: **Notification voice**, **SandFly's voice**, the default, or a voice profile. See [](#notifications-voice).
@@ -105,7 +107,8 @@ The **Announcements** group sets what SandFly says when something changes:
 - **Caller audio channel**: the volume the caller is said at, in SandFly's voice and in a voice profile: **Same as SandFly audio channel**, the default, or the accessibility, media or ring volume. With the ring volume you hear the caller as loudly as the ringtone, even with speech set low; Android may silence it while the phone is on silent or vibrate. It also applies when SandFly's voice says the caller in place of the profile, as when the profile is reading a notification or doesn't start in time. During a call, including **Say caller** and a call notification that arrives during a call, the caller is said on **SandFly audio channel**.
 - **Announce call length**: when a phone call ends, says how long it lasted, from when the call was answered or dialed. Calls that weren't answered aren't announced. Off by default.
 - **Announce keyboard shown or hidden**: **Play sound** plays the **Keyboard opened** and **Keyboard closed** sounds; **Speak**, the default, says "Showing" and the keyboard name, or "Keyboard hidden".
-- **Keyboard shown interrupts speech**: "Showing" and the keyboard name interrupt speech in progress, such as the description of the text field just double-tapped, instead of being said after it. "Keyboard hidden" is unchanged. Available with **Announce keyboard shown or hidden** set to **Speak**. Off by default.
+- **Keyboard shown interrupts speech**: "Showing" and the keyboard name interrupt speech in progress, such as the description of the text field just double-tapped, instead of being said after it. "Keyboard hidden" is unchanged. Available with **Announce keyboard shown or hidden** set to **Speak** or **Play sound and speak**. Off by default.
+- **Announce drag and drop**: when an app starts, drops or cancels a drag, **Play sound** plays the **Drag started**, **Dragged item dropped** or **Drag cancelled** sound, and **Speak**, the default, says "Drag started", "Dragged item dropped" or "Drag cancelled". Only apps that use Android's drag and drop report it, on Android 12L and later.
 - **Announce browse mode on or off**: when browse mode turns on or off, by **Smart browse mode**, by **Turn browse mode on or off** and when Escape stops editing a text field or using a control in web content. **Play sound** plays the **Browse mode on** and **Browse mode off** sounds; **Speak**, the default, says "Browse mode on" and "Browse mode off". See [](#keyboards-browse-mode).
 - **Screen on and off**: what SandFly says when the screen turns off or on and when the phone is unlocked. See [](#verbosity-screen-on-off).
 - **Time format**: **Use device time format**, the default, **12 hour** or **24 hour**, for the time that SandFly says.
@@ -113,7 +116,7 @@ The **Announcements** group sets what SandFly says when something changes:
 - **Include seconds when the screen turns on**: with **Include seconds in the time** on, includes the seconds in the time said when the screen turns on. On by default.
 - **Status readout**: the items of the **Speak status** command. See [](#verbosity-status-readout).
 
-With **Play sound**, the announcement is also spoken when its sound doesn't play: with **Sound feedback** off, with the sound turned off in **Individual sounds and vibrations**, or when the sound theme has no file for it.
+**Announce full charge**, **Announce charging started or stopped**, **Announce keyboard shown or hidden**, **Announce drag and drop** and **Announce browse mode on or off** also have **Play sound and speak**, which plays the sound and speaks the announcement. With **Play sound**, the announcement is also spoken when its sound doesn't play: with **Sound feedback** off, with the sound turned off in **Individual sounds and vibrations**, or when the sound theme has no file for it.
 
 Under **Speak current date and time**, the settings of the command with that name:
 
@@ -137,13 +140,15 @@ Under **Speak current date and time**, the settings of the command with that nam
 - **Ringer and Do Not Disturb**: only when the ringer is not set to ring, or Do Not Disturb is on. Off by default.
 - **Airplane mode**: only when airplane mode is on. Off by default.
 
-With **Play sound** for **Screen off** or **Device unlocked**, "Screen off" or "Device unlocked" is also spoken when the sound doesn't play: with **Sound feedback** off, with the sound turned off in **Individual sounds and vibrations**, or when the sound theme has no file for it.
+**Screen off** and **Device unlocked** also have **Play sound and speak**, which plays the sound and says "Screen off" or "Device unlocked". With **Play sound**, "Screen off" or "Device unlocked" is also spoken when the sound doesn't play: with **Sound feedback** off, with the sound turned off in **Individual sounds and vibrations**, or when the sound theme has no file for it.
 
 **Speak during media playback**, above the groups, speaks the screen-off and unlock announcements while media plays. Off by default. The screen-on announcement is always spoken during media playback.
 
 #### Status readout {#verbosity-status-readout}
 
-**Verbosity** > **Status readout** lists the items that the **Speak status** command says, in order: **Time**, **Day of the week**, **Date**, **Week number**, **Battery**, **Wi-Fi**, **Mobile network**, **Data network**, **Ringer and Do Not Disturb**, **Airplane mode** and **Hidden screen**. **Day of the week**, **Date**, **Week number** and **Data network** are off by default; the others are on. **Week number** follows the week rules of the device language and region, such as ISO weeks in most of Europe. **Data network** names the network that Android sends data over, such as "Data over mobile data" while Wi-Fi is also connected; through a VPN, the network under it. Items in their usual state, such as the ringer when it rings, are left out.
+**Verbosity** > **Status readout** lists the items that the **Speak status** command says, in order: **Time**, **Day of the week**, **Date**, **Week number**, **Battery**, **Wi-Fi**, **Mobile network**, **Data network**, **Ringer and Do Not Disturb**, **Airplane mode**, **Hidden screen** and **App widgets**. **Day of the week**, **Date**, **Week number**, **Data network** and **App widgets** are off by default; the others are on. **Week number** follows the week rules of the device language and region, such as ISO weeks in most of Europe. **Data network** names the network that Android sends data over, such as "Data over mobile data" while Wi-Fi is also connected; through a VPN, the network under it. Items in their usual state, such as the ringer when it rings, are left out.
+
+**App widgets** reads the widgets added in **App widgets** in SandFly settings, each with its name, such as "Bus: 12:05". While it is on, **Widgets in status readout**, right after it, chooses which of them it reads; all are chosen until you change it. **Speak status** waits for the widgets, up to 2.5 seconds for widgets with lists that their app loads. See [](#reading-app-widgets).
 
 - To turn an item off or on, choose it.
 - To change the order, use the **Move up**, **Move down**, **Move to top**, **Move to bottom** and **Move before…** actions of an item. **Move before…** lists the other items and moves the item right before the one you choose.

@@ -45,6 +45,8 @@ object AppGestures {
 
   private const val HELD_TOUCH_EXPLORES = "heldTouchExplores"
 
+  private const val TWO_FINGER_SWIPES = "twoFingerSwipes"
+
   /** Starts the key of a gesture's row on an app's screen in Gestures in apps. */
   private const val ROW_PREFIX = "app_gestures_row:"
 
@@ -52,7 +54,8 @@ object AppGestures {
    * The gestures and keyboard shortcuts of an app: what each runs there, and the app's name for
    * the settings. [swipeHoldOnLift] is whether its swipe and hold gestures run after the finger
    * lifts, and [heldTouchExplores] whether the rest of the touch explores after its gestures that
-   * run before lifting; null follows Default.
+   * run before lifting, and [twoFingerSwipes] whether SandFly handles two-finger swipes while the app
+   * is shown; null follows Default.
    */
   data class App(
     val name: String,
@@ -60,9 +63,14 @@ object AppGestures {
     val keys: Map<String, String> = emptyMap(),
     val swipeHoldOnLift: Boolean? = null,
     val heldTouchExplores: Boolean? = null,
+    val twoFingerSwipes: Boolean? = null,
   )
 
   @Volatile private var apps: Map<String, App> = emptyMap()
+
+  // Whether any app sets Handle two-finger swipes in SandFly, so that touches look up no app
+  // otherwise.
+  @Volatile private var anyTwoFingerSwipes = false
 
   // The keyboard shortcuts of each app, as key combinations.
   @Volatile private var appKeys: Map<String, List<Pair<KeyCombo, String>>> = emptyMap()
@@ -113,6 +121,7 @@ object AppGestures {
   fun load(prefs: SharedPreferences) {
     val read = read(prefs)
     apps = read
+    anyTwoFingerSwipes = read.values.any { it.twoFingerSwipes != null }
     appKeys =
       read
         .mapValues { (_, app) -> app.keys.mapNotNull { (name, value) -> keyCombo(name)?.let { it to value } } }
@@ -208,6 +217,13 @@ object AppGestures {
    */
   @JvmStatic fun heldTouchExplores(): Boolean? = appInFrontGestures()?.heldTouchExplores
 
+  /**
+   * Whether SandFly handles two-finger swipes in the app shown, as [action] finds the app, or null
+   * when the app doesn't say.
+   */
+  @JvmStatic
+  fun twoFingerSwipes(): Boolean? = if (anyTwoFingerSwipes) appInFrontGestures()?.twoFingerSwipes else null
+
   /** The app shown, as [action] finds it, or null when it has no gestures of its own. */
   private fun appInFrontGestures(): App? {
     val apps = apps
@@ -243,6 +259,31 @@ object AppGestures {
     } finally {
       heldApp = previous
     }
+  }
+
+  /**
+   * The gestures of [gestureKeys] that run [command] while [app] is in front, in their order: those
+   * [app] gives [command], and those it leaves out whose command elsewhere, which [elsewhere] gives
+   * by gesture key, is [command].
+   */
+  @JvmStatic
+  fun gesturesRunning(
+    app: App?,
+    gestureKeys: List<String>,
+    command: String,
+    elsewhere: (String) -> String,
+  ): List<String> = gestureKeys.filter { (app?.gestures?.get(it) ?: elsewhere(it)) == command }
+
+  /**
+   * The names, as [keyName] gives them, of the keyboard shortcuts that run [command] while [app] is
+   * in front: those [app] gives [command], then [elsewhere], the shortcut of [command] everywhere,
+   * unless [app] gives those keys a command of its own.
+   */
+  @JvmStatic
+  fun keysRunning(app: App?, command: String, elsewhere: String?): List<String> {
+    val keys = app?.keys.orEmpty()
+    val own = keys.filterValues { it == command }.keys.toList()
+    return if (elsewhere == null || elsewhere in keys) own else own + elsewhere
   }
 
   /** Whether any app gives the gesture of preference key [gestureKey] a command of its own. */
@@ -323,6 +364,7 @@ object AppGestures {
           keys.keys().asSequence().associateWith { keys.getString(it) },
           if (app.has(SWIPE_HOLD_ON_LIFT)) app.optBoolean(SWIPE_HOLD_ON_LIFT) else null,
           if (app.has(HELD_TOUCH_EXPLORES)) app.optBoolean(HELD_TOUCH_EXPLORES) else null,
+          if (app.has(TWO_FINGER_SWIPES)) app.optBoolean(TWO_FINGER_SWIPES) else null,
         )
       }
     } catch (e: JSONException) {
@@ -340,6 +382,7 @@ object AppGestures {
       val json = JSONObject().put("name", app.name).put("gestures", gestures).put("keys", keys)
       app.swipeHoldOnLift?.let { json.put(SWIPE_HOLD_ON_LIFT, it) }
       app.heldTouchExplores?.let { json.put(HELD_TOUCH_EXPLORES, it) }
+      app.twoFingerSwipes?.let { json.put(TWO_FINGER_SWIPES, it) }
       root.put(packageName, json)
     }
     return root.toString()

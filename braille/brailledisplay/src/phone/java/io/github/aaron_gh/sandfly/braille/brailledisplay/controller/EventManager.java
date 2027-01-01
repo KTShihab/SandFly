@@ -59,6 +59,7 @@ import io.github.aaron_gh.sandfly.braille.interfaces.BrailleExplorerKeys;
 import io.github.aaron_gh.sandfly.utils.AccessibilityEventUtils;
 import io.github.aaron_gh.sandfly.utils.ClassLoadingCache;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import java.util.List;
 
 /** A class that transfers events to responding event consumers. */
 public class EventManager implements EventConsumer {
@@ -197,6 +198,16 @@ public class EventManager implements EventConsumer {
     }
   }
 
+  /** Moves to an item that the display shows: the braille focus, or SandFly focus. */
+  public boolean focusItem(AccessibilityNodeInfoCompat node) {
+    return defaultConsumer.focusItem(node);
+  }
+
+  /** Moves to the next or previous item: the braille focus, or SandFly focus. */
+  public boolean moveItem(boolean forward) {
+    return defaultConsumer.moveItem(forward);
+  }
+
   @Override
   @CanIgnoreReturnValue
   public boolean onMappedInputEvent(BrailleInputEvent event) {
@@ -223,6 +234,11 @@ public class EventManager implements EventConsumer {
         return true;
       }
       if (handleHigherPriorityCommands(event)) {
+        return true;
+      }
+      // A display that follows the review cursor moves it, outside text fields.
+      updateConsumer(/* event= */ null);
+      if (currentConsumer == defaultConsumer && defaultConsumer.handleReviewCommand(event)) {
         return true;
       }
       // Global commands can't be overridden.
@@ -266,6 +282,11 @@ public class EventManager implements EventConsumer {
       default -> action = BrailleExplorerKeys.Action.OTHER;
     }
     return BrailleExplorerKeys.offer(action, index);
+  }
+
+  /** The device messages of the last hour, most recent first. */
+  public List<String> recentDeviceMessages() {
+    return popUpHistory.recentMessages();
   }
 
   /**
@@ -356,6 +377,14 @@ public class EventManager implements EventConsumer {
       timedMessage = context.getString(R.string.bd_keyboard_hidden);
     }
     behaviorDisplayer.displayTimedMessage(timedMessage);
+  }
+
+  /**
+   * Starts or stops auto scroll, or while it runs, changes its speed or stops it, for the braille
+   * workspace. Returns whether the key is used up.
+   */
+  public boolean handleAutoScroll(BrailleInputEvent event) {
+    return handleAutoscrollCommands(event);
   }
 
   /** Handles the auto-scroll commands. */
@@ -495,8 +524,13 @@ public class EventManager implements EventConsumer {
     boolean success;
     switch (event.getCommand()) {
       case BrailleInputEvent.CMD_LONG_PRESS_CURRENT,
-          BrailleInputEvent.CMD_LONG_PRESS_ROUTE_CURRENT ->
-          success = behaviorScreenReader.performAction(ScreenReaderAction.LONG_CLICK_CURRENT);
+          BrailleInputEvent.CMD_LONG_PRESS_ROUTE_CURRENT -> {
+        AccessibilityNodeInfoCompat node = defaultConsumer.brailleFocusNode();
+        success =
+            node != null
+                ? behaviorScreenReader.performAction(ScreenReaderAction.LONG_CLICK_NODE, node)
+                : behaviorScreenReader.performAction(ScreenReaderAction.LONG_CLICK_CURRENT);
+      }
       case BrailleInputEvent.CMD_LONG_PRESS_ROUTE -> {
         AccessibilityNodeInfoCompat node =
             cellsContentConsumer.getAccessibilityNode(event.getArgument());

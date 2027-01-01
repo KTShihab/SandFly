@@ -90,6 +90,48 @@ public class SupportedCommand {
                   KeyDescriptor.builder().build()))
           .add(
               new SupportedCommand(
+                  BrailleInputEvent.CMD_OBJECT_PREVIOUS,
+                  R.string.bd_cmd_object_previous,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_OBJECT_NEXT,
+                  R.string.bd_cmd_object_next,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_OBJECT_PARENT,
+                  R.string.bd_cmd_object_parent,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_OBJECT_FIRST_CHILD,
+                  R.string.bd_cmd_object_first_child,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_FOCUS_TO_BRAILLE_FOCUS,
+                  R.string.bd_cmd_focus_to_braille_focus,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_BRAILLE_FOCUS_TO_FOCUS,
+                  R.string.bd_cmd_braille_focus_to_focus,
+                  Category.NAVIGATION,
+                  Subcategory.OBJECT_NAVIGATION,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
                   BrailleInputEvent.CMD_SCROLL_BACKWARD,
                   R.string.bd_cmd_scroll_backward,
                   Category.NAVIGATION,
@@ -304,6 +346,12 @@ public class SupportedCommand {
               new SupportedCommand(
                   BrailleInputEvent.CMD_SWITCH_TO_NEXT_OUTPUT_LANGUAGE,
                   R.string.bd_cmd_switch_to_next_output_language,
+                  Category.BRAILLE_SETTINGS,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_TOGGLE_ITEM_OVERVIEW,
+                  R.string.bd_cmd_toggle_item_overview,
                   Category.BRAILLE_SETTINGS,
                   KeyDescriptor.builder().build()))
           .add(
@@ -527,6 +575,18 @@ public class SupportedCommand {
                   KeyDescriptor.builder()
                       .build(),
                   FeatureFlagReader.usePopupMessage(context)))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_BRAILLE_WORKSPACE,
+                  R.string.bd_cmd_braille_workspace,
+                  Category.BASIC,
+                  KeyDescriptor.builder().build()))
+          .add(
+              new SupportedCommand(
+                  BrailleInputEvent.CMD_OPEN_BRAILLE_NOTES,
+                  R.string.bd_cmd_open_braille_notes,
+                  Category.BASIC,
+                  KeyDescriptor.builder().build()))
           .add(
               new SupportedCommand(
                   BrailleInputEvent.CMD_TOGGLE_KEY_LOCK,
@@ -1235,7 +1295,8 @@ public class SupportedCommand {
     CONTENT(R.string.bd_cmd_subcategory_title_content),
     HEADINGS(R.string.bd_cmd_subcategory_title_headings),
     CONTROLS(R.string.bd_cmd_subcategory_title_controls),
-    TABLE_NAVIGATION(R.string.bd_cmd_subcategory_title_web_navigation);
+    TABLE_NAVIGATION(R.string.bd_cmd_subcategory_title_web_navigation),
+    OBJECT_NAVIGATION(R.string.bd_cmd_subcategory_title_object_navigation);
 
     @StringRes private final int titleRes;
 

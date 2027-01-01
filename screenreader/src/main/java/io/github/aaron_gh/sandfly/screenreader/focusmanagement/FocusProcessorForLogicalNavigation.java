@@ -105,6 +105,7 @@ import io.github.aaron_gh.sandfly.screenreader.focusmanagement.record.FocusActio
 import io.github.aaron_gh.sandfly.screenreader.utils.LinkUtils;
 import io.github.aaron_gh.sandfly.screenreader.utils.SandFlyFeatureSupport;
 import io.github.aaron_gh.sandfly.screenreader.web.BrowseRoles;
+import io.github.aaron_gh.sandfly.screenreader.web.BrowseTextCursor;
 import io.github.aaron_gh.sandfly.screenreader.web.GeckoScroll;
 import io.github.aaron_gh.sandfly.utils.AccessibilityEventUtils;
 import io.github.aaron_gh.sandfly.utils.AccessibilityNode;
@@ -4505,7 +4506,7 @@ public class FocusProcessorForLogicalNavigation {
     }
     AccessibilityNodeInfoCompat target = buffer.getItems().get(buffer.getScope().getLast()).getNode();
     LogUtils.d(TAG, "Last web item from the browse buffer: %s", target);
-    if (!setBrowseBufferFocus(target, navigationAction, eventId)) {
+    if (!setBrowseBufferFocus(target, navigationAction, eventId, /* refreshed= */ false)) {
       return false;
     }
     showWebItemOnScreen(target, eventId);
@@ -4566,6 +4567,11 @@ public class FocusProcessorForLogicalNavigation {
       }
       // Another move, such as one back, replaces the moves waiting for more of the page.
       BrowseBuffers.dropPendingMove();
+    }
+    if (!runningWaitingMove) {
+      // A new move: its waits for an item that is gone count from now.
+      browseItemGoneReads = 0;
+      browseItemGoneSince = 0;
     }
     @Nullable BrowseBuffer buffer = BrowseBuffers.bufferFor(currentFocus);
     if (buffer == null && currentFocus.equals(BrowseBuffers.getFocusedItem())) {
@@ -4703,43 +4709,58 @@ public class FocusProcessorForLogicalNavigation {
       }
       return true;
     }
-    AccessibilityNodeInfoCompat target = buffer.getItems().get(index).getNode();
-    if (!target.refresh()) {
-      // A page that draws its items again, such as a menu in Uber Eats, often puts the new node
-      // where the old one was: the move goes on to it at once, and the page is read again.
-      AccessibilityNodeInfoCompat drawnAgain = BrowseBuffers.findAgain(buffer, index);
-      if (drawnAgain != null) {
-        LogUtils.d(TAG, "Browse buffer item %d drawn again in its place", index);
-        BrowseBuffers.markPageChanged(buffer.getRoot().getWindowId());
-        target = drawnAgain;
-      }
-    }
-    if (!target.refresh()) {
+    @Nullable AccessibilityNodeInfoCompat target = refreshedBrowseTarget(buffer, index);
+    if (target == null) {
       // The page changed under the buffer. Reading it again here held up the main thread for 2 s
       // on a long page: the page is read again off the main thread, and the move waits for it.
       if (!buffer.getRoot().refresh()) {
         return false;
       }
-      if (movingAfterWholeRead && ++browseItemGoneReads > MAX_BROWSE_ITEM_GONE_READS) {
-        // A page that keeps drawing its items again while it is read.
+      long now = SystemClock.uptimeMillis();
+      boolean waitedLong =
+          browseItemGoneSince != 0 && now - browseItemGoneSince >= MAX_BROWSE_ITEM_GONE_MS;
+      if (browseItemGoneSince == 0) {
+        browseItemGoneSince = now;
+      }
+      // A page that keeps drawing its items again while it is read.
+      boolean readsUsedUp =
+          movingAfterWholeRead && ++browseItemGoneReads > MAX_BROWSE_ITEM_GONE_READS;
+      // A page read in part gives the move the same nodes on each step of its read, which stay
+      // gone until the read ends, 5 s on a long menu (SandFly#553): after a while, the move goes
+      // on to the next item still on the page.
+      int live =
+          (waitedLong || readsUsedUp) && !jump && targetType == NavigationTarget.TARGET_DEFAULT
+              ? liveItemAfter(buffer, index, !backward)
+              : -1;
+      if (live >= 0) {
+        LogUtils.d(TAG, "Browse buffer item %d gone: going on to item %d", index, live);
+        BrowseBuffers.markPageChanged(buffer.getRoot().getWindowId());
+        index = live;
+        target = buffer.getItems().get(live).getNode();
+      } else if (readsUsedUp) {
         LogUtils.d(TAG, "Browse buffer item gone after the page was read again");
         browseItemGoneReads = 0;
+        browseItemGoneSince = 0;
         return false;
+      } else {
+        LogUtils.d(TAG, "Browse buffer item gone: waiting for the page to be read again");
+        BrowseBuffers.markPageChanged(buffer.getRoot().getWindowId());
+        waitForMoreOfPage(buffer, currentFocus, pivotGiven, navigationAction, eventId, steps);
+        return true;
       }
-      LogUtils.d(TAG, "Browse buffer item gone: waiting for the page to be read again");
-      BrowseBuffers.markPageChanged(buffer.getRoot().getWindowId());
-      waitForMoreOfPage(buffer, currentFocus, pivotGiven, navigationAction, eventId, steps);
-      return true;
     }
     // A move by heading to a heading of several items, such as a forum's name and its New posts
     // link, says the whole heading, as the heading is what the move went to.
     BrowseBuffers.sayWholeHeadingFor(
         isHeadingTarget(targetType) ? target : null, buffer, index);
-    if (!setBrowseBufferFocus(target, navigationAction, eventId)) {
+    if (!setBrowseBufferFocus(target, navigationAction, eventId, /* refreshed= */ true)) {
       return false;
     }
     BrowseBuffers.noteFocused(target, buffer, index);
+    // Moves by character and word start again at the start or end of the item moved to.
+    BrowseTextCursor.reset();
     browseItemGoneReads = 0;
+    browseItemGoneSince = 0;
     if (BrowseRoles.isGecko(target)) {
       ScrollEventInterpreter.onNavigation(target.getWindowId());
     }
@@ -4752,6 +4773,25 @@ public class FocusProcessorForLogicalNavigation {
     }
     showWebItemOnScreen(target, eventId);
     return true;
+  }
+
+  /** A live buffer item needs only one read from the app before the focus action. */
+  @VisibleForTesting
+  static @Nullable AccessibilityNodeInfoCompat refreshedBrowseTarget(BrowseBuffer buffer, int index) {
+    AccessibilityNodeInfoCompat target = buffer.getItems().get(index).getNode();
+    if (target.refresh()) {
+      return target;
+    }
+    // A page that draws its items again, such as a menu in Uber Eats, often puts the new node
+    // where the old one was: the move goes on to it at once, and the page is read again.
+    AccessibilityNodeInfoCompat drawnAgain = BrowseBuffers.findAgain(buffer, index);
+    if (drawnAgain != null) {
+      LogUtils.d(TAG, "Browse buffer item %d drawn again in its place", index);
+      BrowseBuffers.markPageChanged(buffer.getRoot().getWindowId());
+      target = drawnAgain;
+    }
+    // Check the replacement, or retry the original node if the page gave none.
+    return target.refresh() ? target : null;
   }
 
   private static boolean isHeadingTarget(int targetType) {
@@ -4771,6 +4811,18 @@ public class FocusProcessorForLogicalNavigation {
 
   // Most reads a move waits for while the page keeps drawing its item again.
   private static final int MAX_BROWSE_ITEM_GONE_READS = 3;
+
+  // When a move first found its item gone, in SystemClock.uptimeMillis(), or 0.
+  private long browseItemGoneSince;
+
+  // How long a move waits for an item that is gone before it goes on to the next item still there.
+  @VisibleForTesting static final long MAX_BROWSE_ITEM_GONE_MS = 1000;
+
+  // Most items after one that is gone that a move tries before it waits for the page again.
+  private static final int MAX_LIVE_ITEM_TRIES = 4;
+
+  // Whether a move that waited for more of the page is running.
+  private boolean runningWaitingMove;
 
   /**
    * Has the move of {@code steps} items from {@code pivot} wait for more of the page of {@code
@@ -4793,10 +4845,12 @@ public class FocusProcessorForLogicalNavigation {
           int waitingSteps = Math.max(1, waitingBrowseSteps);
           waitingBrowseSteps = 0;
           movingAfterWholeRead = lastChance;
+          runningWaitingMove = true;
           try {
             navigateInBrowseBuffer(pivot, navigationAction, eventId, waitingSteps, pivotGiven);
           } finally {
             movingAfterWholeRead = false;
+            runningWaitingMove = false;
           }
         });
   }
@@ -4807,6 +4861,26 @@ public class FocusProcessorForLogicalNavigation {
         && a.actionType == b.actionType
         && a.targetType == b.targetType
         && a.searchDirection == b.searchDirection;
+  }
+
+  /**
+   * The index of the first item after the item at {@code index} of {@code buffer}, going {@code
+   * forward} or back, whose node is still on the page, of at most {@link #MAX_LIVE_ITEM_TRIES}
+   * items; -1 if there is none.
+   */
+  @VisibleForTesting
+  static int liveItemAfter(BrowseBuffer buffer, int index, boolean forward) {
+    int at = index;
+    for (int tries = 0; tries < MAX_LIVE_ITEM_TRIES; tries++) {
+      at = buffer.next(at, forward, i -> true);
+      if (at < 0) {
+        return -1;
+      }
+      if (buffer.getItems().get(at).getNode().refresh()) {
+        return at;
+      }
+    }
+    return -1;
   }
 
   // Whether a browse buffer move goes on after waiting for the whole page to be read.
@@ -4837,12 +4911,16 @@ public class FocusProcessorForLogicalNavigation {
   }
 
   private boolean setBrowseBufferFocus(
-      AccessibilityNodeInfoCompat target, NavigationAction action, EventId eventId) {
+      AccessibilityNodeInfoCompat target,
+      NavigationAction action,
+      EventId eventId,
+      boolean refreshed) {
     // Browse-buffer moves return before the usual navigation marks its automatic scrolls.
     if (!BrowseRoles.isGecko(target)) {
       ScrollEventInterpreter.onBrowseNavigation(target.getWindowId());
     }
-    return setAccessibilityFocusInternal(target, action, eventId);
+    return setAccessibilityFocusInternal(
+        target, action, /* linkIndex= */ -1, ColumnWrap.NONE, eventId, refreshed);
   }
 
   private void showWebItemOnScreen(AccessibilityNodeInfoCompat target, EventId eventId) {
@@ -5958,7 +6036,18 @@ public class FocusProcessorForLogicalNavigation {
       int linkIndex,
       int columnWrap,
       EventId eventId) {
-    target = firstItemOfPageEntered(target, navigationAction);
+    return setAccessibilityFocusInternal(
+        target, navigationAction, linkIndex, columnWrap, eventId, /* refreshed= */ false);
+  }
+
+  private boolean setAccessibilityFocusInternal(
+      AccessibilityNodeInfoCompat requested,
+      NavigationAction navigationAction,
+      int linkIndex,
+      int columnWrap,
+      EventId eventId,
+      boolean refreshed) {
+    AccessibilityNodeInfoCompat target = firstItemOfPageEntered(requested, navigationAction);
     // Clear the "reachEdge" flag.
     reachEdge = false;
     resetLastScrolledNodeForNativeMacroGranularity();
@@ -5981,6 +6070,7 @@ public class FocusProcessorForLogicalNavigation {
                         // Mute the a11y focused feedback if we are focusing a link.
                         .setForceMuteFeedback(linkIndex >= 0)
                         .setColumnWrap(columnWrap)
+                        .setBrowseTargetRefreshed(refreshed && target == requested)
                         .build())
                 .setForceRefocus(true));
     if (focused) {
@@ -7037,6 +7127,30 @@ public class FocusProcessorForLogicalNavigation {
     }
   }
 
+  /** Receives the events of a pending scroll even after its success checker has answered. */
+  public static void onEarlyReadScrollEvent(AccessibilityEvent event, int scrollInstanceId) {
+    FocusProcessorForLogicalNavigation processor = current;
+    if (processor == null || processor.trackedCallback == null
+        || processor.trackedCallback != processor.scrollCallback
+        || processor.trackedCallback.failedReadMotion == null
+        || processor.actorState == null || processor.actorState.getScrollerState() == null) {
+      return;
+    }
+    ScrollActionRecord record = processor.actorState.getScrollerState().get();
+    if (record != null && record.scrollInstanceId == scrollInstanceId
+        && record.autoScrolledTime >= processor.lastAutoScrollUptime
+        && event.getEventTime() >= record.autoScrolledTime
+        && record.scrolledNodeMatches(processor.listAtScrollStart)) {
+      int dx = AccessibilityEventUtils.getScrollDeltaX(event);
+      int dy = AccessibilityEventUtils.getScrollDeltaY(event);
+      FailedReadMotion motion = processor.trackedCallback.failedReadMotion;
+      motion.note(record, dx, dy,
+          event.getFromIndex(), event.getToIndex(), event.getItemCount());
+      LogUtils.d(TAG, "Early read recovery motion: %d, %d; nearly stopped=%s; learned page=%s.",
+          dx, dy, motion.nearlyStopped(), motion.closeToKnownPage());
+    }
+  }
+
   /** Lets a manual scroll take over from an in-flight indexed move in the same window. */
   public static void onManualScrollDuringIndexedNavigation(AccessibilityEvent event) {
     FocusProcessorForLogicalNavigation processor = current;
@@ -7746,6 +7860,9 @@ public class FocusProcessorForLogicalNavigation {
             && isPlainVerticalScrollView(scrollable);
     @Nullable NativeScrollFinish finish =
         watchScrollViewEnd ? nativeScrollFinish(scrollable, pivot, contentUp) : null;
+    // Read before the scroll action, which moves the offset it starts from.
+    @Nullable NativePageScroll page =
+        watchScrollViewEnd && finish == null ? nativePageScroll(scrollable, contentUp) : null;
     // The next scroll callback resets lastScrollWasJump. Check the original swipe first.
     boolean finishRecoveredPage = lastScrollWasJump
         && followsPageRecovery(navigationAction.autoScrollAttempt, navigationSerial,
@@ -7859,6 +7976,10 @@ public class FocusProcessorForLogicalNavigation {
             if (finish != null) {
               track.scrollViewEnd.expectedY = finish.targetY();
               track.scrollViewEnd.expectedDeltaY = finish.targetY() - finish.startY();
+            } else if (page != null && track.quietAtStart) {
+              // A view still moving when the action came starts its page from another offset.
+              track.scrollViewEnd.pageTargetY = page.targetY();
+              track.scrollViewEnd.expectedDeltaY = page.targetY() - page.startY();
             }
             watchedScrollViewEnd = track.scrollViewEnd;
           }
@@ -7972,6 +8093,51 @@ public class FocusProcessorForLogicalNavigation {
     return new NativeScrollFinish(drawing.top, targetY, viewport, shown, scrollable.getChildCount());
   }
 
+  /** Where the page scroll action of a native ScrollView starts and ends. */
+  private record NativePageScroll(int startY, int targetY) {}
+
+  /**
+   * The offsets of the page scroll that the action of a native ScrollView makes from its current
+   * offset, or null when its end can't be told before the action.
+   */
+  @SuppressWarnings("deprecation") // The drawing rect of a native View includes its scroll offset.
+  private static @Nullable NativePageScroll nativePageScroll(
+      AccessibilityNodeInfoCompat scrollable, boolean towardBottom) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      return null;
+    }
+    Rect drawing = new Rect();
+    scrollable.getBoundsInParent(drawing);
+    if (drawing.left != 0) {
+      return null;
+    }
+    int maxY = ScrollEventInterpreter.measuredVerticalScrollMax(scrollable.unwrap(), drawing.top);
+    int targetY = nativePageTargetY(drawing.top, drawing.height(), maxY, towardBottom);
+    return targetY < 0 ? null : new NativePageScroll(drawing.top, targetY);
+  }
+
+  /**
+   * Where a page scroll action of a native ScrollView without vertical padding ends: one view
+   * height from {@code scrollY}, as ScrollView and NestedScrollView move. Returns -1 when the page
+   * reaches or passes a limit, which {@link #isVerticalScrollLimit} confirms instead, or when the
+   * values are not a valid offset in a known range. With vertical padding the page is shorter, so
+   * the view never stops at this offset.
+   */
+  @VisibleForTesting
+  static int nativePageTargetY(int scrollY, int height, int maxScrollY, boolean towardBottom) {
+    if (maxScrollY <= 0 || height <= 0 || scrollY < 0 || scrollY > maxScrollY) {
+      return -1;
+    }
+    int targetY = towardBottom ? scrollY + height : scrollY - height;
+    return targetY > 0 && targetY < maxScrollY ? targetY : -1;
+  }
+
+  /** Whether a scroll event of the view reports it at the page target {@code targetY}. */
+  @VisibleForTesting
+  static boolean isPageTargetEvent(int scrollY, int maxScrollY, int targetY) {
+    return targetY > 0 && scrollY == targetY && maxScrollY > targetY;
+  }
+
   @SuppressWarnings("deprecation") // The view must still be at the original offset.
   private void finishShortNativeScroll(
       AccessibilityNodeInfoCompat scrollable, AccessibilityNodeInfoCompat pivot,
@@ -8008,6 +8174,12 @@ public class FocusProcessorForLogicalNavigation {
     int eventCount = -1;
     int expectedY = -1;
     int expectedDeltaY;
+    /** Where the page scroll of the action ends, or -1 when that isn't known. */
+    int pageTargetY = -1;
+    /** {@link #scrollEventCount} at the last event at {@link #pageTargetY}, or -1. */
+    private int pageEventCount = -1;
+    /** Whether the view was confirmed at the page target rather than at its limit. */
+    boolean confirmedPage;
 
     ScrollViewEnd(AccessibilityNodeInfoCompat node, long startedAt, boolean towardBottom) {
       this.node = node;
@@ -8017,21 +8189,43 @@ public class FocusProcessorForLogicalNavigation {
 
     void noteEvent(AccessibilityEvent event) {
       long elapsed = event.getEventTime() - startedAt;
-      if (elapsed >= 0
+      boolean limit =
+          isVerticalScrollLimit(event.getScrollY(), event.getMaxScrollY(), towardBottom);
+      boolean page = isPageTargetEvent(event.getScrollY(), event.getMaxScrollY(), pageTargetY);
+      if ((limit || page)
+          && elapsed >= 0
           && elapsed < WATCH_MAX_MS
           && event.getWindowId() == node.getWindowId()
-          && isVerticalScrollLimit(event.getScrollY(), event.getMaxScrollY(), towardBottom)
           && TextUtils.equals(event.getClassName(), node.getClassName())
           && node.unwrap().equals(
               Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                   ? event.getSource(0)
                   : event.getSource())) {
-        eventCount = scrollEventCount;
+        if (limit) {
+          eventCount = scrollEventCount;
+        }
+        if (page) {
+          pageEventCount = scrollEventCount;
+        }
       }
     }
 
     @SuppressWarnings("deprecation") // The drawing rect confirms the immediate move.
     boolean isConfirmed() {
+      if (pageEventCount >= 0) {
+        // The scroll ends at the page target, so an event there with no event after it shows the
+        // view stopped. The refreshed offset must still be the target; otherwise it moved on.
+        boolean latest = pageEventCount == scrollEventCount;
+        pageEventCount = -1;
+        Rect drawing = new Rect();
+        if (latest && node.refresh()) {
+          node.getBoundsInParent(drawing);
+          if (drawing.left == 0 && drawing.top == pageTargetY) {
+            confirmedPage = true;
+            return true;
+          }
+        }
+      }
       if (expectedY >= 0) {
         int y = expectedY;
         expectedY = -1;
@@ -8093,6 +8287,15 @@ public class FocusProcessorForLogicalNavigation {
 
     /** Whether the list's items are watched for the next item. */
     boolean watchItems;
+
+    /** The ordinary settled order is needed after a backward move towards an empty divider. */
+    boolean waitingForLegacyDivider;
+
+    /** How many events had arrived when the row across a decorative divider was last checked. */
+    int dividerEventCount = -1;
+
+    /** A layout can advance between scroll events. Allow one further frame for each event. */
+    boolean checkedDividerBetweenEvents;
 
     /** Only the follow-up page of a swipe recovered by positioning waits on events alone. */
     boolean finishRecoveredPage;
@@ -8261,6 +8464,22 @@ public class FocusProcessorForLogicalNavigation {
     }
   }
 
+  private static boolean isLegacyRecyclerView(AccessibilityNodeInfoCompat list) {
+    return TextUtils.equals(list.getClassName(), "android.support.v7.widget.RecyclerView");
+  }
+
+  /** A legacy one-column RecyclerView can supply the same verified row order as AndroidX. */
+  private static boolean isRecyclerViewForReadingRows(AccessibilityNodeInfoCompat list) {
+    if (TextUtils.equals(list.getClassName(), RecyclerView.class.getName())) {
+      return true;
+    }
+    if (!BuildVersionUtils.isAtLeastT() || !isLegacyRecyclerView(list)) {
+      return false;
+    }
+    CollectionInfoCompat collection = list.getCollectionInfo();
+    return collection != null && collection.getColumnCount() == 1 && !scrollsSideways(list);
+  }
+
   /**
    * Retry a batch when the first row could not be read from a RecyclerView. A row inside the
    * list's visible range is less likely to be detached by the current scroll.
@@ -8272,7 +8491,7 @@ public class FocusProcessorForLogicalNavigation {
       return true;
     }
     return parent.equals(list)
-        && TextUtils.equals(parent.getClassName(), RecyclerView.class.getName())
+        && isRecyclerViewForReadingRows(parent)
         && SystemClock.uptimeMillis() < deadline
         && parent.refresh()
         && parent.getChildCount() >= 3
@@ -8514,6 +8733,10 @@ public class FocusProcessorForLogicalNavigation {
    */
   private boolean focusNextItemIfShown(ScrollTrack track, long elapsed) {
     track.indexedTallRowFrame = null;
+    if (track.dividerEventCount >= 0) {
+      track.checkedDividerBetweenEvents = track.dividerEventCount == scrollEventCount;
+      track.dividerEventCount = scrollEventCount;
+    }
     // This runs every frame while the list moves, when each request waits for the app's next frame.
     // A frame that can't read what it needs in this time looks again later, or the list's stop does.
     long frameStart = SystemClock.uptimeMillis();
@@ -8705,6 +8928,9 @@ public class FocusProcessorForLogicalNavigation {
       }
       track.rejectedTwoRows = twoRows.decision() == TwoRowDecision.SKIP_FOR_SCROLL;
       next = twoRows.target();
+      if (next != null && isLegacyRecyclerView(list)) {
+        LogUtils.d(TAG, "LegacyRecyclerRows: verified neighboring item.");
+      }
       if (unindexed && !twoRows.prefetched() && next == null) {
         // Declining the shortcut must leave this list on its usual per-row read.
         // A non-null result below is for the RecyclerView or an actual two-row read.
@@ -8748,6 +8974,9 @@ public class FocusProcessorForLogicalNavigation {
       if (!listRead) {
         // The search would read the rest one request and one app frame at a time, hundreds of
         // milliseconds in Lawnchair's app drawer. Only a small list on a fast frame may retry.
+        if (!track.listReadTooSlow) {
+          followFailedEarlyRead(track);
+        }
         track.listReadTooSlow = true;
         LogUtils.d(
             TAG, "While scrolling: the list could not be read in time.");
@@ -8779,8 +9008,12 @@ public class FocusProcessorForLogicalNavigation {
       return false;
     }
     AccessibilityNodeInfoCompat target =
-        keepRowOrder(track.scrollable, next, sourceAction.searchDirection, "While scrolling");
+        twoRows != null && twoRows.crossedDivider() ? next
+            : keepRowOrder(track.scrollable, next, sourceAction.searchDirection, "While scrolling");
     if (target == null) {
+      return false;
+    }
+    if (waitsForLegacyDivider(track, children, target)) {
       return false;
     }
     if (waitsForRowsUnderHeader(target, track.headerToPass, track.itemParent, headerPinned)) {
@@ -9247,9 +9480,14 @@ public class FocusProcessorForLogicalNavigation {
 
   @VisibleForTesting
   record TwoRowResult(
-      TwoRowDecision decision, @Nullable AccessibilityNodeInfoCompat target, boolean prefetched) {
+      TwoRowDecision decision, @Nullable AccessibilityNodeInfoCompat target, boolean prefetched, boolean crossedDivider) {
+    private TwoRowResult(TwoRowDecision decision, @Nullable AccessibilityNodeInfoCompat target,
+        boolean prefetched) {
+      this(decision, target, prefetched, false);
+    }
+
     private TwoRowResult(TwoRowDecision decision, @Nullable AccessibilityNodeInfoCompat target) {
-      this(decision, target, false);
+      this(decision, target, false, false);
     }
   }
 
@@ -9323,7 +9561,7 @@ public class FocusProcessorForLogicalNavigation {
         && action.inputMode == INPUT_MODE_TOUCH && isMoveToNextOrPreviousItem(action)
         && track.pivotItem != null && track.headerToPass == null && !track.pivotFillsList
         && list.equals(track.itemParent)
-        && TextUtils.equals(list.getClassName(), RecyclerView.class.getName())
+        && isRecyclerViewForReadingRows(list)
         && (action.searchDirection == SEARCH_FOCUS_FORWARD
             || action.searchDirection == SEARCH_FOCUS_BACKWARD)
         && track.itemsComeBelow == (action.searchDirection == SEARCH_FOCUS_FORWARD)
@@ -9351,13 +9589,31 @@ public class FocusProcessorForLogicalNavigation {
     }
     AccessibilityNodeInfoCompat row = children.get(position);
     AccessibilityNodeInfoCompat adjacent = children.get(to);
+    boolean decorativeDivider = adjacent.equals(nearest)
+        && isDecorativeLegacyDivider(list, adjacent, track.listBounds);
+    if (decorativeDivider) {
+      track.dividerEventCount = scrollEventCount;
+      // The same swipe can uncover this row on a later frame. While waiting, preserve the
+      // ordinary recovery after a confirmed page.
+      followFailedEarlyRead(track);
+      AccessibilityNodeInfoCompat neighbor = neighborBeyondDivider(
+          list, children, position, track.itemsComeBelow, track.listBounds);
+      if (neighbor == null) {
+        return new TwoRowResult(TwoRowDecision.WAIT_FOR_ROW, null);
+      }
+      adjacent = neighbor;
+    } else if (waitsForLegacyDivider(track, children, adjacent)) {
+      return new TwoRowResult(TwoRowDecision.WAIT_FOR_ROW, null);
+    }
     TwoRowDecision decision = twoRowDecision(
-        list, children, row, adjacent, track.listBounds, childTextsAtScrollStart, track.itemsComeBelow);
+        list, children, row, adjacent, track.listBounds, childTextsAtScrollStart,
+        track.itemsComeBelow, decorativeDivider ? childrenAtScrollStart.get(row) : null);
     if (decision == TwoRowDecision.SKIP_FOR_SCROLL) {
       return new TwoRowResult(decision, null);
     }
 
-    if (!unindexed && !hasAdjacentRows(list, children, row, nearest, track.itemsComeBelow)
+    if (!decorativeDivider && !unindexed
+        && !hasAdjacentRows(list, children, row, nearest, track.itemsComeBelow)
         && !(adjacent.equals(nearest) && sectionPair(list, children, position, to))) {
       if (track.rereadTwoRows || !track.itemCutAtStart || !row.equals(track.callback.pivot)
           || !canRecheckRows(list, children, row, adjacent, track.itemsComeBelow)
@@ -9420,15 +9676,102 @@ public class FocusProcessorForLogicalNavigation {
         || !AccessibilityNodeInfoUtils.isVisible(fresh)) {
       return new TwoRowResult(TwoRowDecision.USE_FULL_ORDER, null, prefetched);
     }
-    if (unindexed) {
+    if (unindexed || decorativeDivider) {
       AccessibilityNodeInfoCompat owner = itemOf(target, list);
       if ((!row.equals(owner) && !adjacent.equals(owner))
           || !owner.equals(itemOf(fresh, list))) {
         return new TwoRowResult(TwoRowDecision.USE_FULL_ORDER, null, prefetched);
       }
-      LogUtils.d(TAG, "While scrolling: Found the next stop in unindexed rows.");
     }
-    return new TwoRowResult(TwoRowDecision.SEARCH, fresh, prefetched);
+    if (unindexed) {
+      LogUtils.d(TAG, "While scrolling: Found the next stop in unindexed rows.");
+    } else if (decorativeDivider) {
+      LogUtils.d(TAG, "LegacyRecyclerRows: verified the adjoining row beyond a decorative divider.");
+    }
+    return new TwoRowResult(TwoRowDecision.SEARCH, fresh, prefetched, decorativeDivider);
+  }
+
+  /** Return an adjoining, fully shown row only when both sides of the divider are verified. */
+  @VisibleForTesting
+  @SuppressWarnings("deprecation") // Bounds in parent give the unclipped height.
+  static @Nullable AccessibilityNodeInfoCompat neighborBeyondDivider(
+      AccessibilityNodeInfoCompat list, List<AccessibilityNodeInfoCompat> children,
+      int from, boolean below, Rect viewport) {
+    int step = below ? 1 : -1;
+    int to = from + 2 * step;
+    if (from < 0 || from >= children.size() || to < 0 || to >= children.size()
+        || children.size() != list.getChildCount()) {
+      return null;
+    }
+    AccessibilityNodeInfoCompat row = children.get(from);
+    AccessibilityNodeInfoCompat divider = children.get(from + step);
+    AccessibilityNodeInfoCompat neighbor = children.get(to);
+    if (!isDecorativeLegacyDivider(list, divider, viewport)
+        || row.getCollectionItemInfo() == null || divider.getCollectionItemInfo() == null
+        || neighbor.getCollectionItemInfo() == null
+        || !hasAdjacentRows(list, children, row, divider, below)
+        || !hasAdjacentRows(list, children, divider, neighbor, below)
+        || hasExplicitRowOrder(neighbor) || neighbor.isHeading()) {
+      return null;
+    }
+    Rect shown = new Rect();
+    Rect size = new Rect();
+    neighbor.getBoundsInScreen(shown);
+    neighbor.getBoundsInParent(size);
+    return !size.isEmpty() && isShownWhole(size, shown, viewport) ? neighbor : null;
+  }
+
+  private static boolean isDecorativeLegacyDivider(
+      AccessibilityNodeInfoCompat list, AccessibilityNodeInfoCompat divider, Rect viewport) {
+    return TextUtils.equals(divider.getClassName(), "android.view.View")
+        && legacyDividerNeedsSettledOrder(list, divider, viewport, /* below= */ false)
+        && !divider.isFocusable() && !divider.isHeading() && !divider.isSelected()
+        && !divider.isCheckable() && !divider.isEditable() && !divider.isScrollable()
+        && !hasExplicitRowOrder(divider)
+        && !AccessibilityNodeInfoUtils.takesFocusWhenVisible(divider)
+        && TextUtils.isEmpty(divider.getHintText()) && TextUtils.isEmpty(divider.getStateDescription())
+        && !NavigationTarget.createNodeFilter(NavigationTarget.TARGET_DEFAULT, null).accept(divider);
+  }
+
+  /**
+   * In a legacy list, a backward scroll can expose an empty divider before the previous
+   * row's controls are laid out. Wait for the ordinary settled order to preserve these stops.
+   */
+  private boolean waitsForLegacyDivider(
+      ScrollTrack track,
+      List<AccessibilityNodeInfoCompat> children,
+      AccessibilityNodeInfoCompat candidate) {
+    if (track.itemsComeBelow || !isLegacyRecyclerView(track.scrollable)
+        || !canLookInTwoRows(track, track.callback.sourceAction)
+        || !children.contains(candidate)
+        || !legacyDividerNeedsSettledOrder(track.scrollable, candidate, track.listBounds, false)) {
+      return false;
+    }
+    followFailedEarlyRead(track);
+    track.waitingForLegacyDivider = true;
+    LogUtils.d(TAG, "LegacyRecyclerRows: waiting for the row before a divider.");
+    return true;
+  }
+
+  @VisibleForTesting
+  @SuppressWarnings("deprecation") // Bounds in parent provide the unclipped leaf height.
+  static boolean legacyDividerNeedsSettledOrder(
+      AccessibilityNodeInfoCompat list,
+      AccessibilityNodeInfoCompat node,
+      Rect viewport,
+      boolean below) {
+    if (below || !isLegacyRecyclerView(list) || !isRecyclerViewForReadingRows(list)
+        || !node.isVisibleToUser() || node.getChildCount() != 0
+        || !TextUtils.isEmpty(labelOf(node))) {
+      return false;
+    }
+    Rect shown = new Rect();
+    Rect size = new Rect();
+    node.getBoundsInScreen(shown);
+    node.getBoundsInParent(size);
+    return !viewport.isEmpty() && !shown.isEmpty()
+        && size.height() > 0 && size.height() <= meetSlack(viewport.height())
+        && (long) shown.width() * 10 >= (long) viewport.width() * 9;
   }
 
   /** Which row shapes and texts let the usual reading order be searched within these two rows. */
@@ -9442,6 +9785,19 @@ public class FocusProcessorForLogicalNavigation {
       Rect viewport,
       Map<AccessibilityNodeInfoCompat, String> initialTexts,
       boolean below) {
+    return twoRowDecision(list, children, row, adjacent, viewport, initialTexts, below, null);
+  }
+
+  @SuppressWarnings("deprecation") // Bounds in parent give the unclipped height.
+  private static TwoRowDecision twoRowDecision(
+      AccessibilityNodeInfoCompat list,
+      List<AccessibilityNodeInfoCompat> children,
+      AccessibilityNodeInfoCompat row,
+      AccessibilityNodeInfoCompat adjacent,
+      Rect viewport,
+      Map<AccessibilityNodeInfoCompat, String> initialTexts,
+      boolean below,
+      @Nullable Rect fromBeforeScroll) {
     if (hasExplicitRowOrder(list)) {
       return TwoRowDecision.SKIP_FOR_SCROLL;
     }
@@ -9471,7 +9827,9 @@ public class FocusProcessorForLogicalNavigation {
     Rect size = new Rect();
     row.getBoundsInScreen(shown);
     row.getBoundsInParent(size);
-    if (size.isEmpty() || !isShownWhole(size, shown, viewport)) {
+    if (size.isEmpty()
+        || (!isShownWhole(size, shown, viewport)
+            && !wholeRowMovedPastViewportEdge(size, shown, fromBeforeScroll, viewport, below))) {
       return TwoRowDecision.USE_FULL_ORDER;
     }
     if (shown.width() * 10 < viewport.width() * 9
@@ -9480,6 +9838,18 @@ public class FocusProcessorForLogicalNavigation {
       return TwoRowDecision.USE_FULL_ORDER;
     }
     return TwoRowDecision.SEARCH;
+  }
+
+  /** Allow clipping only behind a row that was complete at the start of this scroll. */
+  @VisibleForTesting
+  static boolean wholeRowMovedPastViewportEdge(
+      Rect size, Rect shown, @Nullable Rect before, Rect viewport, boolean below) {
+    return before != null && !size.isEmpty() && viewport.contains(before)
+        && isShownWhole(size, before, viewport)
+        && !shown.isEmpty() && viewport.contains(shown)
+        && shown.left == before.left && shown.right == before.right
+        && (below ? shown.top == viewport.top && shown.bottom < before.bottom
+            : shown.bottom == viewport.bottom && shown.top > before.top);
   }
 
   /**
@@ -9562,7 +9932,7 @@ public class FocusProcessorForLogicalNavigation {
     int pos = children.indexOf(pivot);
     int dest = pos + (below ? 1 : -1);
     return pos >= 0 && dest >= 0 && dest < children.size()
-        && TextUtils.equals(list.getClassName(), RecyclerView.class.getName())
+        && isRecyclerViewForReadingRows(list)
         && Math.abs(children.size() - list.getChildCount()) <= 1
         && pivot.getCollectionItemInfo() == null
         && nearest.getCollectionItemInfo() == null
@@ -9635,7 +10005,7 @@ public class FocusProcessorForLogicalNavigation {
     int missing = list.getChildCount() - children.size();
     int index = children.indexOf(pivot);
     int target = index + (below ? 1 : -1);
-    if (!TextUtils.equals(list.getClassName(), RecyclerView.class.getName())
+    if (!isRecyclerViewForReadingRows(list)
         || (collection != null && collection.getColumnCount() > 1)
         || missing < 0 || missing > 1
         || index < 0 || target < 0 || target >= children.size()
@@ -9870,6 +10240,118 @@ public class FocusProcessorForLogicalNavigation {
     return moved && (step < TRACK_STOP_PX || 2L * step < previousStep);
   }
 
+  /** Follow the motion of the list whose early search could not finish. */
+  @SuppressWarnings("deprecation") // The unclipped list height is required to measure a whole page.
+  private void followFailedEarlyRead(ScrollTrack track) {
+    AccessibilityNodeInfoCompat list = track.scrollable;
+    NavigationAction action = track.callback.sourceAction;
+    if (track.callback.failedReadMotion != null || !BuildVersionUtils.isAtLeastT()
+        || track.pivotFillsList || track.headerToPass != null || !list.equals(track.itemParent)
+        || track.pivotItem == null || action.inputMode != INPUT_MODE_TOUCH
+        || !isMoveToNextOrPreviousItem(action) || !isLegacyRecyclerView(list)
+        || scrollsSideways(list) || TextUtils.isEmpty(list.getPackageName())
+        || TextUtils.equals(service.getPackageName(), list.getPackageName())
+        || action.searchDirection != (track.itemsComeBelow ? SEARCH_FOCUS_FORWARD : SEARCH_FOCUS_BACKWARD)) {
+      return;
+    }
+    CollectionInfoCompat collection = list.getCollectionInfo();
+    if (collection != null && collection.getColumnCount() == 1 && collection.getRowCount() > 1) {
+      int page = 0;
+      if (track.quietAtStart && scrollEventCount == scrollStartEventCount
+          && action.autoScrollAttempt == 0) {
+        Rect size = new Rect();
+        list.getBoundsInParent(size);
+        // A partly clipped list can scroll farther than its accessibility bounds say.
+        if (!size.isEmpty() && size.height() == track.listBounds.height()
+            && size.width() == track.listBounds.width()) {
+          page = size.height();
+        }
+      }
+      track.callback.failedReadMotion =
+          new FailedReadMotion(collection.getRowCount(), track.itemsComeBelow, page,
+              page > 0 && learnedPage(list) == page);
+    }
+  }
+
+  /** A real, almost stopped vertical scroll of the same list and action. */
+  @VisibleForTesting
+  static final class FailedReadMotion {
+    private final int count;
+    private final boolean below;
+    private final int pageDistance;
+    private final boolean knownPage;
+    private @Nullable ScrollActionRecord record;
+    private boolean movedInPixels;
+    private int step;
+    private boolean nearlyStopped;
+    private boolean wholePageObserved;
+    private long total;
+    private boolean closeToKnownPage;
+
+    FailedReadMotion(int count, boolean below, int pageDistance, boolean knownPage) {
+      this.count = count;
+      this.below = below;
+      this.pageDistance = pageDistance;
+      this.knownPage = knownPage;
+      wholePageObserved = pageDistance > 0;
+    }
+
+    void note(ScrollActionRecord record, int dx, int dy, int from, int to, int itemCount) {
+      if (this.record != record) {
+        if (this.record != null) {
+          wholePageObserved = false;
+        }
+        this.record = record;
+        reset();
+      }
+      if (record.userAction != ScrollActionRecord.ACTION_AUTO_SCROLL
+          || !ScrollActionRecord.FOCUS.equals(record.scrollSource)
+          || dx != 0 || dy == DELTA_UNDEFINED || (below ? dy <= 0 : dy >= 0)
+          || itemCount != count || from < 0 || to < from || to >= count) {
+        wholePageObserved = false;
+        reset();
+        return;
+      }
+      int previous = step;
+      step = Math.abs(dy);
+      nearlyStopped = movedInPixels && step < TRACK_STOP_PX
+          && (nearlyStopped || previous >= TRACK_STOP_PX);
+      total += step;
+      long remaining = pageDistance - total;
+      closeToKnownPage = knownPage && wholePageObserved && remaining >= 0
+          && remaining < TRACK_STOP_PX && trackerSlowed(step, previous, movedInPixels);
+      movedInPixels |= step >= MIN_PIXEL_SHIFT;
+    }
+
+    private void reset() {
+      step = 0;
+      nearlyStopped = false;
+      movedInPixels = false;
+      closeToKnownPage = false;
+      total = 0;
+    }
+
+    boolean nearlyStopped() {
+      return nearlyStopped;
+    }
+
+    boolean closeToKnownPage() {
+      return closeToKnownPage;
+    }
+
+    /** A whole measured page that can be kept for later scrolls, as with ordinary settlement. */
+    boolean measuredFullPage() {
+      return wholePageObserved && total == pageDistance && nearlyStopped;
+    }
+  }
+
+  private boolean canFinishFailedEarlyRead(ScrollTrack track) {
+    FailedReadMotion motion = track.callback.failedReadMotion;
+    return motion != null && (motion.measuredFullPage() || motion.closeToKnownPage())
+        && track.actionCountAtStart == scrollActionCount && track.scrollable.equals(listAtScrollStart)
+        && !ScrollEventInterpreter.directTouchSince(lastAutoScrollUptime);
+  }
+
   /**
    * Tracks two consecutive scroll events from the same action, both showing the same focused
    * indexed row alone. The content must move in the direction the swipe scrolled it.
@@ -10000,7 +10482,9 @@ public class FocusProcessorForLogicalNavigation {
     long uptime = SystemClock.uptimeMillis();
     long elapsed = uptime - lastAutoScrollUptime;
     if (track.watchItems || track.finishRecoveredPage) {
-      if (track.watchItems && focusNextItemIfShown(track, elapsed)) {
+      if (track.watchItems && !track.waitingForLegacyDivider
+          && (!track.checkedDividerBetweenEvents || track.dividerEventCount != scrollEventCount)
+          && focusNextItemIfShown(track, elapsed)) {
         if (scrollViewEnd != null) {
           scrollViewEnd.stopWatching();
         }
@@ -10037,6 +10521,13 @@ public class FocusProcessorForLogicalNavigation {
         LogUtils.d(TAG, "The next item is under a system bar and the list has slowed down.");
         state = LIST_STOPPED;
       }
+      boolean finishedAfterFailedRead = state == LIST_MOVING && canFinishFailedEarlyRead(track);
+      if (finishedAfterFailedRead) {
+        // The usual recovery does the only full read. A missing target can still go through
+        // that recovery's normal settling checks; there is no need to wait for event silence.
+        state = LIST_STOPPED;
+        LogUtils.d(TAG, "The list confirmed a page after early focus was deferred: %d ms.", elapsed);
+      }
       // The event reports the exact edge, and the refreshed node can only scroll back.
       // Continue with the usual search without waiting for other scroll events to go quiet.
       boolean reachedScrollViewEnd =
@@ -10055,28 +10546,39 @@ public class FocusProcessorForLogicalNavigation {
         }
         return;
       }
+      boolean reachedPageTarget =
+          reachedScrollViewEnd && scrollViewEnd != null && scrollViewEnd.confirmedPage;
       int deltaY = scrollDeltaSumY - scrollStartDeltaSumY;
       if (deltaY == 0 && reachedScrollViewEnd) {
         deltaY = scrollViewEnd.expectedDeltaY;
       }
       // A slowing row can still move a little further. Do not teach scrolling ahead a page size
       // from an unfinished page.
-      if (!continuedWhileSlowing && !slowedPastCoveredItem) {
+      FailedReadMotion motion = track.callback.failedReadMotion;
+      int measuredPage =
+          finishedAfterFailedRead && motion != null && motion.measuredFullPage()
+              ? motion.pageDistance
+              : 0;
+      if (!continuedWhileSlowing
+          && !slowedPastCoveredItem
+          && (!finishedAfterFailedRead || measuredPage > 0)) {
         learnPage(
             track.scrollable,
-            Math.abs(deltaY),
+            measuredPage > 0 ? measuredPage : Math.abs(deltaY),
             track.quietAtStart,
             scrollActionCount != track.actionCountAtStart);
       }
       learnOneEventList(track.scrollable, events, uptime - lastScrollEventUptime, deltaY);
       LogUtils.d(
           TAG,
-          "List stopped %d ms after the scroll: %d events, deltaY=%d, exact ScrollView end=%s.",
+          "List stopped %d ms after the scroll: %d events, deltaY=%d, exact ScrollView end=%s,"
+              + " page=%s.",
           elapsed,
           events,
           deltaY,
-          reachedScrollViewEnd);
-      listSettled = true;
+          reachedScrollViewEnd && !reachedPageTarget,
+          reachedPageTarget);
+      listSettled = !finishedAfterFailedRead;
       if (!reachedScrollViewEnd) {
         track.scrollable.refresh();
       }
@@ -13636,6 +14138,8 @@ public class FocusProcessorForLogicalNavigation {
     private int listDeltaY;
 
     private @Nullable IndexedTallRowMotion indexedTallRowMotion;
+
+    private @Nullable FailedReadMotion failedReadMotion;
 
     private boolean assumeScrollSuccess;
 

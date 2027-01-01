@@ -120,6 +120,7 @@ import io.github.aaron_gh.sandfly.screenreader.menurules.NodeMenuRuleCreator;
 import io.github.aaron_gh.sandfly.screenreader.menurules.TextEntityMenu;
 import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeMonitor;
 import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeMonitor.VolumeChangedListener;
+import io.github.aaron_gh.sandfly.screenreader.monitor.VolumeNames;
 import io.github.aaron_gh.sandfly.screenreader.preference.base.FocusDelayPrefFragment;
 import io.github.aaron_gh.sandfly.screenreader.preference.base.TypingFocusDelayPrefFragment;
 import io.github.aaron_gh.sandfly.screenreader.recognition.LiveRecognition;
@@ -590,7 +591,11 @@ public class SelectorController implements UserInputEventListener {
     AI_SERVICE(
         R.string.pref_selector_ai_service_key,
         R.string.selector_ai_service,
-        R.bool.pref_selector_ai_service_default);
+        R.bool.pref_selector_ai_service_default),
+    TYPING_METHOD(
+        R.string.pref_selector_typing_method_key,
+        R.string.selector_typing_method,
+        R.bool.pref_selector_typing_method_default);
 
     /** The preference key of the filter in the selector settings page. */
     public final int prefKeyResId;
@@ -893,6 +898,7 @@ public class SelectorController implements UserInputEventListener {
           Setting.CHANGE_BRIGHTNESS,
           Setting.CHANGE_TOUCH_FOCUS_LATENCY,
           Setting.CHANGE_TYPING_FOCUS_LATENCY,
+          Setting.TYPING_METHOD,
           Setting.CHANGE_LIFT_TO_ACTIVATE,
           Setting.WRAP_AROUND,
           Setting.TABLET_HELD_UP_FACES_AWAY,
@@ -1090,6 +1096,10 @@ public class SelectorController implements UserInputEventListener {
     }
     if (!FeatureFlagReader.typingFocusTimeout(context)) {
       hiddenSettingsBuilder.add(CHANGE_TYPING_FOCUS_LATENCY);
+    }
+    // Typing > Typing method isn't on televisions.
+    if (FormFactorUtils.isAndroidTv()) {
+      hiddenSettingsBuilder.add(Setting.TYPING_METHOD);
     }
     return hiddenSettingsBuilder.build();
   }
@@ -1355,6 +1365,10 @@ public class SelectorController implements UserInputEventListener {
       }
       case AI_SERVICE -> {
         actionDescription = context.getString(R.string.title_pref_ai_provider);
+        hint = getAdjustSelectedSettingGestures();
+      }
+      case TYPING_METHOD -> {
+        actionDescription = context.getString(R.string.title_pref_typing_confirmation);
         hint = getAdjustSelectedSettingGestures();
       }
       case VERTICAL_NAVIGATION -> {
@@ -3313,6 +3327,12 @@ public class SelectorController implements UserInputEventListener {
         showQuickMenuActionOverlay(eventId, displayText);
         return;
       }
+      case TYPING_METHOD -> {
+        String displayText = TypingMethodControl.change(context, prefs, isNext);
+        announceSetting(eventId, displayText, getAdjustSelectedSettingGestures());
+        showQuickMenuActionOverlay(eventId, displayText);
+        return;
+      }
       case VERTICAL_NAVIGATION -> {
         moveVertically(eventId, isNext);
         return;
@@ -4296,12 +4316,17 @@ public class SelectorController implements UserInputEventListener {
             return;
           }
 
+          // Consecutive changes of the accessibility volume say its name only first.
           String displayText =
-              context.getString(
-                  value < prevValue
-                      ? R.string.template_accessibility_volume_change_decrease
-                      : R.string.template_accessibility_volume_change_increase,
-                  percent);
+              VolumeNames.announcement(
+                  context,
+                  type,
+                  percent,
+                  context.getString(
+                      value < prevValue
+                          ? R.string.template_accessibility_volume_change_decrease
+                          : R.string.template_accessibility_volume_change_increase,
+                      percent));
           announceSetting(lastChangeAccessibilityEventId, displayText, getAdjustSelectedSettingGestures());
           SandFlyUI.Item item =
               value < prevValue

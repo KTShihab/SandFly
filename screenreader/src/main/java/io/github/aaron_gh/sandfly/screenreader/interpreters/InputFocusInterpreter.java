@@ -44,6 +44,14 @@ import io.github.aaron_gh.sandfly.utils.Role.RoleName;
 import io.github.aaron_gh.sandfly.utils.output.ScrollActionRecord;
 import io.github.aaron_gh.sandfly.libraries.utils.log.LogUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Monitors system targets which we might need to sync accessibility focus onto.
@@ -64,7 +72,10 @@ public class InputFocusInterpreter
     implements AccessibilityEventListener, ScreenStateChangeListener {
   private static final String TAG = "InputFocusInterpreter";
   private static final int EVENT_MASK =
-      AccessibilityEvent.TYPE_VIEW_FOCUSED | AccessibilityEvent.TYPE_VIEW_SELECTED;
+      AccessibilityEvent.TYPE_VIEW_FOCUSED
+          | AccessibilityEvent.TYPE_VIEW_SELECTED
+          // Only to learn which windows are SandFly's.
+          | AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
 
   /**
    * Timeout to determine whether an input focus event could be resulted from the last input focus
@@ -156,6 +167,16 @@ public class InputFocusInterpreter
 
   @Override
   public void onAccessibilityEvent(AccessibilityEvent event, EventId eventId) {
+    CharSequence eventPackage = event.getPackageName();
+    boolean fromSandFly =
+        eventPackage != null && focusFinder.packageName().contentEquals(eventPackage);
+    if (fromSandFly) {
+      rememberOwnWindow(event.getWindowId());
+    }
+    if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+      return;
+    }
+    lastEventFromSandFly = fromSandFly;
     switch (event.getEventType()) {
       case AccessibilityEvent.TYPE_VIEW_FOCUSED -> handleViewInputFocusedEvent(event, eventId);
       case AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED ->
@@ -192,13 +213,91 @@ public class InputFocusInterpreter
    * </ul>
    */
   public void initLastEditableFocusForGlobalVariables() {
-    AccessibilityNodeInfoCompat currentInputFocus = focusFinder.findFocusCompat(FOCUS_INPUT);
+    // Asking for the input focus waits for the app, up to 5 seconds when it is busy, such as a
+    // large web page building its nodes. The lookup runs on its own thread; a quick answer is
+    // used at once, as before, and a late one when it comes, unless newer focus came first.
+    int generation = ++inputFocusGeneration;
+    if (lastEventFromSandFly || ownWindowIds.contains(focusFinder.inputFocusWindowId())) {
+      // SandFly's own windows answer on this thread, so a lookup on another would wait for it,
+      // such as when SandFly's menu or settings have input focus after an app's focus event.
+      applyInputFocus(focusFinder.findFocusCompat(FOCUS_INPUT));
+      return;
+    }
+    InputFocusLookup lookup = new InputFocusLookup();
+    inputFocusLookups.execute(
+        () -> {
+          lookup.node = focusFinder.findFocusCompat(FOCUS_INPUT);
+          lookup.done.countDown();
+          mainHandler.post(
+              () -> {
+                if (!lookup.applied && generation == inputFocusGeneration) {
+                  applyInputFocus(lookup.node);
+                }
+              });
+        });
+    try {
+      if (lookup.done.await(INPUT_FOCUS_WAIT_MS, TimeUnit.MILLISECONDS)) {
+        lookup.applied = true;
+        applyInputFocus(lookup.node);
+      } else {
+        LogUtils.w(TAG, "Input focus lookup slower than %d ms; applied when it ends", INPUT_FOCUS_WAIT_MS);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private void applyInputFocus(@Nullable AccessibilityNodeInfoCompat currentInputFocus) {
     LogUtils.v(
         TAG,
         "initLastEditableFocusForGlobalVariables() : currentInputFocus: %s",
         currentInputFocus);
     inputFocusIsEditable = isEditField(currentInputFocus);
     updateInputFocusedNodeInGlobalVariables(currentInputFocus);
+  }
+
+  /** One lookup of the input focus, shared by its thread and the main thread. */
+  private static final class InputFocusLookup {
+    final CountDownLatch done = new CountDownLatch(1);
+    volatile @Nullable AccessibilityNodeInfoCompat node;
+    // Main thread only.
+    boolean applied;
+  }
+
+  /** How long the main thread waits for the input focus before going on without it. */
+  private static final long INPUT_FOCUS_WAIT_MS = 300;
+
+  private final ExecutorService inputFocusLookups =
+      Executors.newSingleThreadExecutor(
+          runnable -> {
+            Thread thread = new Thread(runnable, "InputFocusLookup");
+            thread.setDaemon(true);
+            return thread;
+          });
+
+  private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+  /** Counts focus updates, so that a late lookup doesn't replace newer focus. Main thread only. */
+  private int inputFocusGeneration;
+
+  /** Whether the last event came from SandFly's own windows. */
+  private boolean lastEventFromSandFly;
+
+  /** Windows that SandFly's events came from, newest last. Main thread only. */
+  private final LinkedHashSet<Integer> ownWindowIds = new LinkedHashSet<>();
+
+  /** SandFly's windows remembered at once; window ids aren't reused. */
+  private static final int MAX_OWN_WINDOWS = 16;
+
+  private void rememberOwnWindow(int windowId) {
+    if (windowId == AccessibilityWindowInfoUtils.WINDOW_ID_NONE || !ownWindowIds.add(windowId)) {
+      return;
+    }
+    Iterator<Integer> oldest = ownWindowIds.iterator();
+    while (ownWindowIds.size() > MAX_OWN_WINDOWS && oldest.hasNext()) {
+      oldest.next();
+      oldest.remove();
+    }
   }
 
   /** Returns whether the node with input focus, as last seen, is an edit field. */
@@ -212,6 +311,8 @@ public class InputFocusInterpreter
   }
 
   private void handleViewInputFocusedEvent(AccessibilityEvent event, EventId eventId) {
+    // Newer than any lookup still running.
+    inputFocusGeneration++;
     AccessibilityNodeInfoCompat sourceNode = AccessibilityNodeInfoUtils.toCompat(event.getSource());
     if (sourceNode == null) {
       // Invalid TYPE_VIEW_FOCUSED event.

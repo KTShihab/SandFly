@@ -153,6 +153,7 @@ public class SandFlyPreferenceFilter {
     // Sound and vibration.
     A11Y_VOLUME(R.string.pref_a11y_volume_key, HIDE_NO_ACCESSIBILITY_AUDIO_STREAM),
     AUDIO_DUCKING(R.string.pref_use_audio_focus_key, HIDDEN_ON_TV),
+    AUDIO_DUCKING_LEVEL(R.string.pref_audio_ducking_level_key, HIDDEN_ON_TV),
     VIBRATION_FEEDBACK(R.string.pref_vibration_key, HIDDEN_NO_VIBRATION),
     SPEECH_FOOTER(
         R.string.pref_speech_footer_key, HIDE_NO_ACCESSIBILITY_AUDIO_STREAM | HIDDEN_ON_XR),
@@ -164,6 +165,8 @@ public class SandFlyPreferenceFilter {
     SCRIPTS(R.string.pref_scripts_key, HIDDEN_ON_WATCH),
     // Place markers are on phones only; the watch build hides their reading control and commands.
     PLACE_MARKERS(R.string.pref_place_markers_key, HIDDEN_ON_WATCH),
+    // Watches have no app widgets, and TVs have none to read.
+    APP_WIDGETS(R.string.pref_app_widgets_key, HIDDEN_ON_WATCH | HIDDEN_ON_TV),
     // The screen grid taps with dispatched gestures, on phones and tablets only.
     SCREEN_GRID(R.string.pref_screen_grid_key, HIDDEN_ON_WATCH | HIDDEN_ON_TV),
     // Only phones and tablets have SandFly's wallpaper.
@@ -180,9 +183,14 @@ public class SandFlyPreferenceFilter {
     PLAY_PAUSE_MEDIA(R.string.keycombo_shortcut_global_play_pause_media, HIDDEN_NO_MEDIA_CONTROL),
     // The delay settings work on watches as on phones, so watches show them too.
     TYPING_CONFIRMATION(R.string.pref_typing_confirmation_key, HIDDEN_ON_TV),
+    TYPING_METHODS_LISTED(R.string.pref_typing_methods_listed_key, HIDDEN_ON_TV),
     TYPING_LONG_PRESS_DURATION(R.string.pref_typing_long_press_duration_key, HIDDEN_ON_TV),
     TYPING_HOLD_KEYS_DOWN(R.string.pref_typing_hold_keys_down_key, HIDDEN_ON_TV),
+    // The typing sounds are the braille keyboard's, which watches don't have.
+    KEYBOARD_TYPING_SOUNDS(
+        R.string.pref_keyboard_typing_sounds_key, HIDDEN_ON_TV | HIDDEN_ON_WATCH),
     PIN_PAD_TYPING(R.string.pref_pin_pad_typing_key, HIDDEN_ON_TV),
+    SPEAK_PASSWORD_KEYS(R.string.pref_speak_password_keys_key, HIDDEN_ON_TV),
     TYPING_LATENCY_SETTINGS(
         R.string.pref_typing_focus_time_out_key, HIDDEN_ON_TV | HIDDEN_TYPING_LATENCY_SETTING),
     TOUCH_LATENCY_SETTINGS(
@@ -208,6 +216,8 @@ public class SandFlyPreferenceFilter {
     SWIPES_BEFORE_LIFT(
         R.string.pref_swipes_before_lift_key,
         HIDDEN_ON_TV | HIDDEN_ON_WATCH | SHOW_IF_SERVICE_GESTURE_DETECTION),
+    // TVs have no swipes on a screen.
+    MIRROR_GESTURES_RTL(R.string.pref_mirror_gestures_rtl_key, HIDDEN_ON_TV),
     SWIPE_HOLD_ON_LIFT(
         R.string.pref_swipe_hold_on_lift_key,
         HIDDEN_ON_TV | HIDDEN_ON_WATCH | SHOW_IF_SERVICE_GESTURE_DETECTION),

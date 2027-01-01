@@ -182,6 +182,8 @@ The **Voice effects** screen has:
 - **Preset**: **Flat**, **Clarity**, **Bass boost**, **Bass cut**, **Treble boost**, **Treble cut**, **Warm**, **Reduce harshness**, **Reduce sibilance**, **Small speaker** or **Deep bass**, then your saved presets. A preset sets the bands and the effects. The bands start flat and the effects off. Changing a band or an effect sets **Preset** to **Custom**.
 - **Save as preset**: saves the bands and effects as a preset with a name. Saved presets are listed for **SandFly default** and for every voice profile. You can save up to 50 presets.
 - **Saved presets**: renames or deletes a saved preset. Deleting a preset doesn't change voice effects set to it.
+- **Export to file**: saves the bands and effects of the chosen output or device as a file, to use on another phone or with another voice.
+- **Import from file**: replaces the bands and effects of the chosen output or device with those of a file saved with **Export to file**. **Use voice effects** and **Separate effects for this output** don't change.
 - **Bass compression**, **Voice compression** and **Treble compression**: **Off**, **Low**, **Medium** or **High**. Each compresses speech in its range, below 200 Hz, 200 Hz to 4 kHz, or above 4 kHz, and raises its level, so that quiet parts of the range are louder. **Deep bass** uses **Bass compression** at **Medium**.
 - **Equalizer**: a slider for each band: 64 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 3 kHz, 4 kHz, 6 kHz, 8 kHz and 16 kHz, each from -12 dB to +12 dB.
 
@@ -258,18 +260,22 @@ To add an entry:
 1. Go to **Speech** > **Speech dictionary**.
 2. Choose **Add a replacement**.
 3. In **Text**, enter the text to find. In **Say as**, enter what to say instead. Leave **Say as** empty to leave the text out.
-4. To use the entry in one app only, choose **All apps** under **App**, then the app.
-5. In **Text-to-speech engine**, choose **All engines**, or the engine the entry is for.
+4. To use the entry in one app only, choose **App: All apps**, then the app.
+5. In **Text-to-speech engine: All engines**, choose **All engines**, or the engine the entry is for.
 6. Choose **Whole words only**, on by default, to match only whole words, and **Regular expression** to match a regular expression. See [](#speech-regular-expressions).
 7. Choose **OK**.
 
 The screen lists **All apps**, then each app that has entries, by name, with the number of entries. Choose one to open its entries. **Add a replacement** on that screen adds an entry for that app, or for **All apps**.
+
+**All apps** and each app have the accessibility actions **Delete**, which deletes their entries after asking, and **Export to file**, which saves only their entries. **All apps** also has **Import from file**. After **Delete** on an app, focus moves to the next app, or to the one before when it was the last.
 
 Choose an entry for **Edit**, **Choose an app** and **Remove**. **Choose an app** limits the entry to one app, or **All apps**. An entry for one app applies while a window of that app is the last window shown. Entries apply in the order they were added, whichever app they are for.
 
 An entry for one text-to-speech engine applies only to text that engine says: as SandFly's engine, as the engine SandFly switches to when an engine fails, or as the engine of a voice profile that says it, such as one chosen in **Voice for command feedback and text editing**, **Emoji voice** or **Voices by language**. For that engine, it replaces the entries for **All engines** that find the same text. Entries for one engine apply after the entries for all engines.
 
 **Import from file** and **Export to file** load and save the entries as a file, with the app and the text-to-speech engine of each entry. See [](#api-item-files).
+
+**Ignore Arabic diacritics and letter forms**, off by default, makes entries without **Regular expression** match Arabic text without its diacritics (tashkeel) and tatweel, with أ, إ, آ and ٱ as ا, and ى as ي. One entry then covers every way the word is written, such as أحمد, احمد and أَحْمَد. The diacritics of the last letter of a match are replaced with it; the text around it keeps its diacritics. The setting is on the **Speech dictionary** screen when SandFly or the device is in Arabic, or when an entry has Arabic text.
 
 To speak text without the entries, such as to hear how the speech engine pronounces a word, turn off **Speech** > **Use speech dictionary**. The entries are kept. The **Turn speech dictionary on or off** command, in the **Speech** category, turns the setting on or off and announces "Speech dictionary on" or "Speech dictionary off". The symbol dictionary still applies while the speech dictionary is off.
 
@@ -347,7 +353,7 @@ The **Stopping speech** group sets what stops speech:
 - **Interrupt speech when typing**: when a character typed on a physical keyboard stops speech. **Always**, the default, **In edit fields**, or **On keyboard echo**, only when the keyboard echo speaks the character or the word it ends. Not on watches.
 - **Interrupt speech on Enter**: Enter on a physical keyboard stops speech. On by default. Not on watches.
 - **Cover proximity sensor to stop speech**: covering the proximity sensor stops speech. Off by default. Not shown on TVs or on devices without a proximity sensor.
-- **Quiet while recording**: while an app records without headphones connected, SandFly speaks only within 2 seconds of a touch, gesture, key or braille input, and is quiet for other speech, such as notifications, so that it isn't recorded. Off by default.
+- **Quiet while recording**: while an app records without headphones connected, SandFly speaks only within 2 seconds of a touch, gesture, key or braille input, and is quiet for other speech, such as notifications, and its sounds, so that they aren't recorded. Vibrations still play. Off by default.
 
 On a physical keyboard, every key except modifier keys, lock keys and the volume keys stops speech, and so do all shortcuts with Ctrl, Alt or Meta. Typed characters and Enter follow the settings above. Space outside an edit field always stops speech.
 
@@ -355,7 +361,7 @@ While another app records from the microphone and during calls, SandFly still sp
 
 Without headphones, SandFly stops speaking when an app has recorded voice input, such as dictation or a voice assistant, for half a second.
 
-Without headphones, when an app starts recording while you hold a button down with a double tap and hold, such as the voice message button in WhatsApp, SandFly stops speaking and says nothing more until you touch the screen, make a gesture or press a key again, whatever the **Quiet while recording** setting. Lifting the finger from the button, which locks the recording in WhatsApp, doesn't count.
+Without headphones, when an app starts recording while you hold a button down with a double tap and hold, such as the voice message button in WhatsApp, SandFly stops speaking and says nothing more, and plays no sounds for what it leaves out, until you touch the screen, make a gesture or press a key again, whatever the **Quiet while recording** setting. Lifting the finger from the button, which locks the recording in WhatsApp, doesn't count.
 
 The screen doesn't time out while SandFly speaks, and the screen timeout starts again when speech ends. On the lock screen, only speech of the focused item and image descriptions keep the screen on, and notification readouts never do. Turning the screen off, with the power key or when it times out, stops speech.
 

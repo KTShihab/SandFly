@@ -259,6 +259,10 @@ The first time SandFly starts, the **Choose gestures** dialog offers **SandFly g
 
 In TalkBack, two-finger swipes go to the app, which scrolls with them. With **Gestures** > **Handle two-finger swipes in SandFly** on, two-finger swipes run the commands assigned to them, by default **Scroll up**, **Scroll down**, **Scroll left** and **Scroll right**, and the **2 finger angle** gestures are available. TalkBack's Scroll up and Scroll down can change a slider that doesn't have focus when no list on the screen scrolls; SandFly changes sliders, number pickers, date pickers and time pickers only when these have focus. Where nothing on the screen scrolls sideways, **Scroll left** and **Scroll right** send a one-finger swipe to the pager around the focused item, such as the folder tabs in Solid Explorer. On the pages of the home screen, such as in Nova Launcher and crDroid Home, **Scroll left** and **Scroll right** send a one-finger fling to the home app instead of the page action, which these launchers animate for about 650 ms. In a PDF view of the Android PDF viewer library, which offers no scroll actions, such as in Google Drive, the scroll commands send a one-finger swipe over the view, where TalkBack's do nothing. Choosing a gesture layout turns the setting on for **VoiceOver gestures** and **BlackBerry gestures** and off for **SandFly gestures**. It needs Android 11 or later.
 
+### Gestures in right-to-left languages
+
+TalkBack always swaps the commands of swipe left and swipe right, and of the other left and right swipes, with a right-to-left language such as Hebrew or Arabic. In SandFly, **Gestures** > **Mirror gestures in right-to-left languages**, on by default, does this; with it off, each gesture runs its own command, as with left-to-right languages.
+
 ### Rotor
 
 Turn two fingers on the screen like a dial to choose a reading control: clockwise for the next one, and counterclockwise for the previous one. Then swipe up or down to change it.
@@ -379,7 +383,7 @@ The **List gestures** command, in the **SandFly** category, lists the gestures t
 
 A gesture profile is a set of gestures that run other commands while the profile is in use. To add one, go to **Gestures** > **Gesture profiles** and choose **Add gesture profile**. Each gesture in a profile is **Default** at first, and runs what it runs without the profile: its command on the **Gestures** screen, in **Gestures in apps**, or in a script. A gesture set to a command runs that command, before gestures in apps and scripts. While the reading control is **Rows and columns**, swipe left and swipe right still move by column. Profiles also have **Rename**, **Move up**, **Move down**, **Export to file** and **Delete gesture profile**, and a **Recognize swipes before lifting** switch of their own.
 
-SandFly comes with two profiles, which can be changed or deleted. **Navigate by text** moves by character, line, word and paragraph, and selects and copies text. **Object navigation** moves to the containing object, the first contained object, and the next and previous object. In both, swipe left then down goes back to **Default**. In a gesture profile, moves by character, word, line, sentence or paragraph stop at the start and end of the focused item's text, with the end sound on each swipe past it, as in a text field being edited; TalkBack's moves go on to the next item. Text that no move went through goes on to the next item as in TalkBack.
+SandFly comes with three profiles, which can be changed or deleted. **Navigate by text** moves by character, line, word and paragraph, and selects and copies text. **Object navigation** moves to the containing object, the first contained object, and the next and previous object. In **Reading controls**, swipe down and up select the next and previous reading control, and swipe right and left move by it. In all three, swipe left then down goes back to **Default**. In a gesture profile, moves by character, word, line, sentence or paragraph stop at the start and end of the focused item's text, with the end sound on each swipe past it, as in a text field being edited; TalkBack's moves go on to the next item. Text that no move went through goes on to the next item as in TalkBack.
 
 **Default** uses no profile. To change the profile in use:
 
@@ -546,7 +550,7 @@ When focus moves onto an item with actions, a slider, a table or a spelling mist
 
 ### Scroll reading control direction
 
-In TalkBack, with the **Scroll** reading control, **Move reading control up or backward** scrolls forward and **Move reading control down or forward** scrolls back, whichever gesture runs them. In SandFly, a straight swipe sets the direction, whichever of the two commands it runs: a swipe up or right scrolls forward, a swipe down or left scrolls back. With a right-to-left language, a swipe left scrolls forward. Keyboard shortcuts, braille display commands and other gestures keep the TalkBack direction.
+In TalkBack, with the **Scroll** reading control, **Move reading control up or backward** scrolls forward and **Move reading control down or forward** scrolls back, whichever gesture runs them. In SandFly, a straight swipe sets the direction, whichever of the two commands it runs: a swipe up or right scrolls forward, a swipe down or left scrolls back. With a right-to-left language, a swipe left scrolls forward, unless **Gestures** > **Mirror gestures in right-to-left languages** is off. Keyboard shortcuts, braille display commands and other gestures keep the TalkBack direction.
 
 ### Double tap with the actions reading control on Android 11
 
@@ -949,7 +953,7 @@ Some apps and keyboards have their own text-to-speech output, such as an assista
 
 ### Screen on and off announcements
 
-**Verbosity** > **Screen on and off** sets what SandFly speaks when the screen turns off, when it turns on, and when you unlock the phone. **When the screen turns off**, **When the screen turns on** and **When the phone is unlocked** each have **Time**, **Number of notifications**, **Battery** (**Off**, **Always** or **Only while charging**), **Low battery** (**Off**, or below 10% to 50%), **Hidden screen**, **Wi-Fi**, **Mobile network**, **Ringer and Do Not Disturb** and **Airplane mode**, spoken in that order in one announcement. **When the screen turns off** also has **Screen off**, which is **Play sound** for the **Screen off** sound, **Speak** for "Screen off", or **Off**, and **Ringer mode**, which speaks "Ringer vibrate" or "Ringer silent"; with **Ringer and Do Not Disturb** on there, **Ringer mode** isn't spoken. **When the phone is unlocked** also has **Device unlocked**: **Play sound** for the **Unlock** sound, which only a sound theme provides, **Speak** for "Device unlocked", or **Off**.
+**Verbosity** > **Screen on and off** sets what SandFly speaks when the screen turns off, when it turns on, and when you unlock the phone. **When the screen turns off**, **When the screen turns on** and **When the phone is unlocked** each have **Time**, **Number of notifications**, **Battery** (**Off**, **Always** or **Only while charging**), **Low battery** (**Off**, or below 10% to 50%), **Hidden screen**, **Wi-Fi**, **Mobile network**, **Ringer and Do Not Disturb** and **Airplane mode**, spoken in that order in one announcement. **When the screen turns off** also has **Screen off**, which is **Play sound** for the **Screen off** sound, **Speak** for "Screen off", **Play sound and speak** for both, or **Off**, and **Ringer mode**, which speaks "Ringer vibrate" or "Ringer silent"; with **Ringer and Do Not Disturb** on there, **Ringer mode** isn't spoken. **When the phone is unlocked** also has **Device unlocked**: **Play sound** for the **Unlock** sound, which only a sound theme provides, **Speak** for "Device unlocked", **Play sound and speak** for both, or **Off**.
 
 By default, SandFly speaks "Screen off" and the ringer mode when the screen turns off, the time and the number of notifications when it turns on, and "Device unlocked" when you unlock the phone. The number of notifications, as in "6 notifications", needs notification access and counts notifications that aren't ongoing. On a flip phone, waking the cover screen counts as the screen turning on. With face or fingerprint unlock, the phone is unlocked right after the screen turns on; items that the screen-on announcement spoke less than 5 seconds before aren't spoken again on unlock.
 
@@ -963,6 +967,7 @@ In **Verbosity** > **Announcements**:
 - **Battery level**: SandFly speaks the battery level each time it reaches a multiple of 5% or 10%, or every 15 minutes, 30 minutes or hour, charging or not, and not while the screen is off. **Off** by default. **Battery level voice** is **Notification voice**, **SandFly's voice**, the default, or a voice profile.
 - **Announce keyboard shown or hidden**: when an on-screen keyboard is shown or hidden, **Play sound** plays the **Keyboard opened** and **Keyboard closed** sounds and **Speak**, the default, says it. **Off** plays neither.
 - **Announce browse mode on or off**: when browse mode changes, by **Smart browse mode**, by the keyboard shortcut or command, and when Escape stops editing in web content, **Play sound** plays the browse mode sounds and **Speak**, the default, says "Browse mode on" or "Browse mode off". **Off** plays neither.
+- **Play sound and speak** plays the sound and speaks the announcement. This also applies to **Screen off** and **Device unlocked**.
 - With **Play sound**, the announcement is also spoken when its sound doesn't play: with **Sound feedback** off, with the sound turned off in **Individual sounds and vibrations**, or when the sound theme has no file for it. This also applies to **Screen off**, **Device unlocked** and **Actions available**.
 - **Caller voice**: the caller of an incoming call is said in **SandFly's voice**, the default, or in a voice profile.
 - **Caller audio channel**: the caller is said at **Same as SandFly audio channel**, the default, or at the accessibility, media or ring volume, in either voice. During a call, the caller is said on **SandFly audio channel**.
@@ -1206,15 +1211,19 @@ In **Typing** > **Typing method**, **Hold finger to select any key, then lift. D
 
 ### Typing by tapping
 
-On Android 13 and later, **Typing** > **Typing method** has **Tap any key to type it, or hold finger to select any key, then lift**. A quick tap on a key types it at once, as direct touch typing does in VoiceOver, so that quick double letters type twice. Holding a finger on the keyboard explores the keys, and lifting types the key under the finger.
+On Android 13 and later, **Typing** > **Typing method** has **Tap any key to type it, or hold finger to select any key, then lift**. A quick tap on a key types it at once, as direct touch typing does in VoiceOver, so that quick double letters type twice. The tap is sent to the keyboard where the finger touched, as with the screen reader off, so the keyboard's typing corrections use the position of the tap. Holding a finger on the keyboard explores the keys, and lifting types the key under the finger.
 
 On Android 13 and later, **Typing** > **Typing method** has **Tap or lift on any key to type it, without gestures on the keyboard**. SandFly recognizes no gestures in a touch that starts on the keyboard and starts touch exploration as the finger goes down, without the typing focus delay, so the key under the finger is read at once and lifting types it. Split-tap still types.
 
 On Android 11 and later, **Typing** > **Typing method** has **Tap or lift on any key to type it, without touch exploration on the keyboard**. The keyboard window is in the touch exploration passthrough region while it is shown, so the keyboard gets touches as with the screen reader off: a tap types a key, and lifting the finger on a key after sliding to it types it. Keys under the finger aren't spoken; typed characters are spoken by **Keyboard echo**. Gestures and touch exploration work on the rest of the screen. SandFly's own keyboards are left out.
 
+### Typing method menu and reading control
+
+**Typing** > **Typing methods to switch between** chooses the typing methods that the **Typing method menu** command and the **Typing method** reading control offer; all are included by default. **Typing method menu**, in the **Text editing** group of **Commands**, opens a menu of them, and choosing one sets **Typing** > **Typing method**. The **Typing method** reading control, off by default, sets the next or previous method with a swipe up or down. **Typing method: next value** and **Typing method: previous value** in **Commands** do the same.
+
 ### Keyboards that type on lift
 
-Keyboards built on Android's open-source keyboard (LatinIME), such as HeliBoard, OpenBoard, FUTO Keyboard and Simple Keyboard, type the key under touch exploration when the finger lifts. SandFly recognizes their keys by class name and activates nothing on lift there, with any typing method or **Lift to activate**, so each key is typed once.
+Keyboards forked from Android's open-source keyboard (LatinIME) before 2019, such as HeliBoard and OpenBoard, type the key under touch exploration when the finger lifts. SandFly recognizes their keys by class name and by their not being marked as text entry keys, and activates nothing on lift there, with any typing method or **Lift to activate**, so each key is typed once. The AOSP keyboard and keyboards built on it since 2019, such as the GrapheneOS keyboard, mark their keys as text entry keys and type them only on a click, which SandFly sends on lift.
 
 ### Keys held down after the touch and hold delay
 
@@ -1678,7 +1687,7 @@ Android doesn't pass the volume keys to screen readers while the display is off.
 
 - **Off**.
 - **Tone** plays a 50 ms tone at 1 kHz on each volume step, at the volume being changed. A step that comes while a tone still plays gets no tone, so that tones never queue.
-- **Speech**, the default, speaks which volume changed and the new level, such as "Media volume set to 60 percent", about 0.6 seconds after the last step.
+- **Speech**, the default, speaks the new level and which volume changed, such as "60 percent, Music volume", about 0.6 seconds after the last step. A change of the same volume within 3 seconds of its last announcement says only the level.
 - **Tone and speech** does both.
 
 **Silence tone during media playback** and **Silence speech during media playback**, off by default, turn the tone or the announcement off while an app plays media. **Interrupt speech to announce the volume**, on by default, stops the current speech to announce the volume. **Change speech volume silently while speaking**, off by default, leaves out the announcement when the volume keys change the speech volume while SandFly speaks or has speech queued, so that speech goes on at the new volume; presses within a second of each other count as one series, which stays silent after speech ends. Volume changes that SandFly makes, such as with a volume command or a script, get no feedback; volume changes that other apps make do. There's no tone during a phone call, during a call in an app, or while SandFly is paused. A press at the highest or lowest volume changes nothing and gets no feedback.
@@ -2089,7 +2098,7 @@ A settings profile is a named set of settings that replace the SandFly settings 
 
 - **Use now** uses the profile everywhere, until **Stop using**. One profile at a time is used this way.
 - **Change settings** opens the settings with the profile applied, and every setting changed there goes to the profile until the screen of the profile is shown again or another app opens; SandFly announces "Changes go to" and "Changes saved to" with the name of the profile.
-- **Use automatically** has **Web content**, **Continuous reading**, **Text editing** and **Text selection mode**: the profile is used while focus is in web content, during continuous reading such as **Read from top**, while focus is in an edit field or on the keyboard, and while selection mode is on.
+- **Use automatically** has **Web content**, **Continuous reading**, **Text editing**, **Text selection mode** and **Braille commands**: the profile is used while focus is in web content, during continuous reading such as **Read from top**, while focus is in an edit field or on the keyboard, while selection mode is on, and while braille commands are shown.
 - **Apps** and **Keyboards**: the profile is used while one of the apps or keyboards listed there is shown.
 - **Settings in this profile** lists the settings that the profile sets, by their titles; choosing one removes it from the profile.
 - **Rename**, **Move up**, **Move down**, **Export to file** and **Delete**.

@@ -18,9 +18,11 @@ package io.github.aaron_gh.sandfly.brailleime.input
 
 import android.os.Looper
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.MotionEvent.PointerCoords
 import android.view.MotionEvent.PointerProperties
+import android.view.ViewConfiguration
 import java.util.Optional
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -313,5 +315,162 @@ class MultitouchHandlerTest {
       listOf(Swipe.Direction.RIGHT, Swipe.Direction.RIGHT),
       swipes.map { it.swipe!!.direction },
     )
+  }
+
+  private val holdResults = mutableListOf<MultitouchResult>()
+
+  /** A handler that holds one to three fingers, as the braille keyboard does. */
+  private fun holdingHandler(holdDelayMillis: Long) =
+    MultitouchHandler(
+        RuntimeEnvironment.getApplication().resources,
+        object : MultitouchHandler.HoldRecognizer {
+          override fun isCalibrationHoldRecognized(pointersHeldCount: Int) = false
+
+          override fun isHoldRecognized(pointersHeldCount: Int) = pointersHeldCount in 1..3
+        },
+      ) { result: Optional<MultitouchResult> ->
+        result.ifPresent { holdResults.add(it) }
+        true
+      }
+      .apply { setHoldDelayMillis(holdDelayMillis) }
+
+  @Test
+  fun dotHeldForTheHoldDelay_isHeld() {
+    val holdHandler = holdingHandler(holdDelayMillis = 250)
+    val t0 = SystemClock.uptimeMillis()
+    holdHandler.onTouchEvent(event(t0, t0, MotionEvent.ACTION_DOWN, 0 to 100f))
+    shadowOf(Looper.getMainLooper()).idleFor(240, TimeUnit.MILLISECONDS)
+    assertEquals(emptyList<Int>(), holdResults.map { it.type })
+    shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+    assertEquals(listOf(MultitouchResult.TYPE_HOLD), holdResults.map { it.type })
+    // Lifting the held dot types nothing.
+    val up = SystemClock.uptimeMillis()
+    holdHandler.onTouchEvent(event(t0, up, MotionEvent.ACTION_UP, 0 to 100f))
+    assertEquals(listOf(MultitouchResult.TYPE_HOLD), holdResults.map { it.type })
+  }
+
+  @Test
+  fun dotLiftedBeforeTheHoldDelay_isTyped() {
+    val holdHandler = holdingHandler(holdDelayMillis = 250)
+    val t0 = SystemClock.uptimeMillis()
+    holdHandler.onTouchEvent(event(t0, t0, MotionEvent.ACTION_DOWN, 0 to 100f))
+    shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+    holdHandler.onTouchEvent(event(t0, t0 + 200, MotionEvent.ACTION_UP, 0 to 100f))
+    shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+    assertEquals(listOf(MultitouchResult.TYPE_TAP), holdResults.map { it.type })
+  }
+
+  @Test
+  fun holdDelayOfZero_isTheSystemTouchAndHoldDelay() {
+    val holdHandler = holdingHandler(holdDelayMillis = 0)
+    val system = ViewConfiguration.getLongPressTimeout().toLong()
+    val t0 = SystemClock.uptimeMillis()
+    holdHandler.onTouchEvent(event(t0, t0, MotionEvent.ACTION_DOWN, 0 to 100f))
+    shadowOf(Looper.getMainLooper()).idleFor(system - 10, TimeUnit.MILLISECONDS)
+    assertEquals(emptyList<Int>(), holdResults.map { it.type })
+    shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+    assertEquals(listOf(MultitouchResult.TYPE_HOLD), holdResults.map { it.type })
+  }
+
+  @Test
+  fun heldDotsAndASwipe_afterAShortHoldDelay_makeAHoldAndSwipe() {
+    val holdHandler = holdingHandler(holdDelayMillis = 250)
+    val t0 = SystemClock.uptimeMillis()
+    holdHandler.onTouchEvent(event(t0, t0, MotionEvent.ACTION_DOWN, 0 to 100f))
+    shadowOf(Looper.getMainLooper()).idleFor(260, TimeUnit.MILLISECONDS)
+    val start = SystemClock.uptimeMillis() - t0
+    for ((offset, action, x) in
+      listOf(
+        Triple(0L, down(1), 300f),
+        Triple(30L, MotionEvent.ACTION_MOVE, 450f),
+        Triple(60L, MotionEvent.ACTION_MOVE, 600f),
+        Triple(60L, up(1), 600f),
+      )) {
+      holdHandler.onTouchEvent(event(t0, t0 + start + offset, action, 0 to 100f, 1 to x))
+    }
+    val swipes = holdResults.filter { it.type == MultitouchResult.TYPE_HOLD_AND_SWIPE }
+    assertEquals(listOf(Swipe.Direction.RIGHT), swipes.map { it.swipe!!.direction })
+  }
+
+  private fun mm(mm: Float) =
+    TypedValue.applyDimension(
+      TypedValue.COMPLEX_UNIT_MM,
+      mm,
+      RuntimeEnvironment.getApplication().resources.displayMetrics,
+    )
+
+  private fun swipes() =
+    results
+      .filter { it.type == MultitouchResult.TYPE_SWIPE }
+      .map { it.swipe!!.direction to it.swipe!!.touchCount }
+
+  @Test
+  fun shortQuickSwipe_isASwipe() {
+    gesture(
+      Triple(0L, MotionEvent.ACTION_DOWN, listOf(0 to 100f)),
+      Triple(20L, MotionEvent.ACTION_MOVE, listOf(0 to 100f + mm(3f))),
+      Triple(40L, MotionEvent.ACTION_MOVE, listOf(0 to 100f + mm(6f))),
+      Triple(40L, MotionEvent.ACTION_UP, listOf(0 to 100f + mm(6f))),
+    )
+    assertEquals(listOf(Swipe.Direction.RIGHT to 1), swipes())
+  }
+
+  @Test
+  fun swipeLiftedAfterTheNextChordWentDown_isTypedBeforeIt() {
+    val end = 100f + mm(15f)
+    gesture(
+      Triple(0L, MotionEvent.ACTION_DOWN, listOf(0 to 100f)),
+      Triple(20L, MotionEvent.ACTION_MOVE, listOf(0 to 100f + mm(8f))),
+      Triple(40L, MotionEvent.ACTION_MOVE, listOf(0 to end)),
+      Triple(60L, down(1), listOf(0 to end, 1 to 600f)),
+      Triple(70L, up(0), listOf(0 to end, 1 to 600f)),
+    )
+    assertEquals(listOf(Swipe.Direction.RIGHT to 1), swipes())
+    gesture(Triple(130L, MotionEvent.ACTION_UP, listOf(1 to 600f)))
+    assertEquals(listOf(MultitouchResult.TYPE_SWIPE, MultitouchResult.TYPE_TAP), results.map { it.type })
+    assertEquals(listOf(600f), results[1].releasedPoints!!.map { it.x })
+  }
+
+  @Test
+  fun swipeLiftedAfterTheNextChordLifted_isTypedBeforeIt() {
+    val end = 100f + mm(15f)
+    gesture(
+      Triple(0L, MotionEvent.ACTION_DOWN, listOf(0 to 100f)),
+      Triple(20L, MotionEvent.ACTION_MOVE, listOf(0 to 100f + mm(8f))),
+      Triple(40L, MotionEvent.ACTION_MOVE, listOf(0 to end)),
+      Triple(50L, down(1), listOf(0 to end, 1 to 600f)),
+      Triple(90L, up(1), listOf(0 to end, 1 to 600f)),
+      Triple(110L, MotionEvent.ACTION_UP, listOf(0 to end)),
+    )
+    assertEquals(listOf(MultitouchResult.TYPE_SWIPE, MultitouchResult.TYPE_TAP), results.map { it.type })
+    assertEquals(Swipe.Direction.RIGHT to 1, swipes().single())
+    assertEquals(listOf(600f), results[1].releasedPoints!!.map { it.x })
+  }
+
+  @Test
+  fun twoFingerSwipe_staysOneSwipe() {
+    gesture(
+      Triple(0L, MotionEvent.ACTION_DOWN, listOf(0 to 100f)),
+      Triple(30L, down(1), listOf(0 to 100f, 1 to 300f)),
+      Triple(50L, MotionEvent.ACTION_MOVE, listOf(0 to 100f + mm(15f), 1 to 300f + mm(10f))),
+      Triple(70L, up(0), listOf(0 to 100f + mm(15f), 1 to 300f + mm(15f))),
+      Triple(80L, MotionEvent.ACTION_UP, listOf(1 to 300f + mm(15f))),
+    )
+    assertEquals(listOf(Swipe.Direction.RIGHT to 2), swipes())
+    assertEquals(1, results.size)
+  }
+
+  @Test
+  fun fingerDownBeforeTheSwipeMoved_isNotSeparated() {
+    // A second finger that went down before the first moved further than a tap is the same gesture.
+    val end = 100f + mm(15f)
+    gesture(
+      Triple(0L, MotionEvent.ACTION_DOWN, listOf(0 to 100f)),
+      Triple(10L, down(1), listOf(0 to 100f, 1 to 600f)),
+      Triple(40L, MotionEvent.ACTION_MOVE, listOf(0 to end, 1 to 600f)),
+      Triple(60L, up(0), listOf(0 to end, 1 to 600f)),
+      Triple(80L, MotionEvent.ACTION_UP, listOf(1 to 600f)),
+    )
+    assertEquals(listOf(MultitouchResult.TYPE_INVALID), results.map { it.type })
   }
 }

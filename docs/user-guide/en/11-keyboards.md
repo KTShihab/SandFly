@@ -222,6 +222,8 @@ While app search is open, keys don't reach the app on the screen. Keys pressed w
 
 For app search in braille, see [](#braille-commands-apps).
 
+To type a voice command on the keyboard, see [](#voice-commands-typed).
+
 ### Keyboard practice {#keyboards-practice}
 
 While keyboard practice is on, SandFly says each key that you press and the command that it runs, and runs nothing. Keys don't reach apps. Use it to learn the keys of a keyboard and the shortcuts of your keymap.
@@ -256,7 +258,7 @@ The default shortcut of **Turn browse mode on or off** is:
 | Keyboard phone single-key keymap | SandFly key pressed twice; SandFly key + Q with Alt as the SandFly key |
 | Keyboard phone one-handed keymap | SandFly key held |
 
-SandFly says "Browse mode on" or "Browse mode off". To play a sound instead, set **Verbosity** > **Announce browse mode on or off** to **Play sound**.
+SandFly says "Browse mode on" or "Browse mode off". To play a sound instead, set **Verbosity** > **Announce browse mode on or off** to **Play sound**, or to **Play sound and speak** for both.
 
 In the keyboard phone keymaps, the commands that need browse mode in other keymaps work without it. In the keyboard phone single-key keymap, browse mode changes what letters do: B, C, D, I, K, L, R, T, U, V, X and the number keys 1 to 6 move as in browse mode of the SandFly keymap, and H, F, E and G move by heading, control, edit field and graphic in and outside browse mode. The SandFly key with one of these letters runs its shortcut outside browse mode, such as SandFly key + B for the bottom of the screen and SandFly key + K to move by the reading control. K and Shift + K in browse mode are **Navigate to next link, second key** and **Navigate to previous link, second key** in **Keyboard shortcuts**. The keyboard phone one-handed keymap has the same letters, held down instead of Shift + the letter to move back, such as B held for the previous button; to run a letter's shortcut outside browse mode, turn browse mode off. See [](#keyboards-phones).
 
@@ -451,7 +453,7 @@ With Sym as the SandFly key, the symbol layer of the keyboard isn't available fr
 - **Held keys type**: what a key held down types with the SandFly keyboard.
 - **Double-press characters**: what a key pressed twice types with the SandFly keyboard. See [](#keyboards-double-press).
 - **Double space types a period**: with the SandFly keyboard, Space pressed twice after a word types a period and a space. Off by default.
-- **Braille input**, **Braille key presses** and **Braille keys**: with the SandFly keyboard, six keys type braille cells. **Braille input** is off by default. See [](#keyboards-braille-input).
+- **Braille input**, **Braille key presses** and **Braille keys**: six keys type braille cells. **Braille input** is off by default. See [](#keyboards-braille-input).
 - **UEB contractions** and **Abbreviations**: with the SandFly keyboard, Space or Enter after an abbreviation types the text it stands for, such as today for td. **UEB contractions** is off by default. See [](#keyboards-abbreviations).
 - **Auto-correct**, **Word suggestions**, **Next word suggestions**, **Speak suggestion**, **Enter types the spoken suggestion**, **Word list language** and **Delete learned words**: corrections and suggestions for the word being typed with the SandFly keyboard, and the words likely to come next. **Auto-correct**, **Word suggestions** and **Next word suggestions** are off by default. See [](#keyboards-word-suggestions).
 - **Keyboard languages**: the languages that Ctrl + Space switches between with the SandFly keyboard. None by default. See [](#keyboards-languages).
@@ -507,7 +509,7 @@ Double presses don't apply in password fields.
 
 #### Braille input {#keyboards-braille-input}
 
-With **Typing** > **Physical keyboard** > **Braille input** on, six keys of the physical keyboard are braille keys, and the SandFly keyboard types braille with them. The cells go through the braille table and grade of the braille keyboard, so contracted braille works as on the screen. See [](#braille-keyboard-languages). Braille input is off by default.
+With **Typing** > **Physical keyboard** > **Braille input** on, six keys of the physical keyboard are braille keys that type braille in text fields. On Android 13 and later, this works with any keyboard in use; on Android 12 and earlier, it needs the SandFly keyboard. The cells go through the braille table and grade of the braille keyboard, so contracted braille works as on the screen. See [](#braille-keyboard-languages). Braille input is off by default.
 
 **Braille keys** sets which keys are the dots:
 
@@ -540,6 +542,8 @@ An abbreviation typed in lowercase expands as it is. One typed with a capital fi
 To undo an expansion, press Backspace straight after it. The abbreviation comes back as typed, with the space, and SandFly says "td, expansion undone".
 
 With **Speak suggestion** on, the keyboard says the text of an abbreviation while you type it. **Auto-correct** leaves abbreviations as typed. Abbreviations aren't used in password, email address, web address and number fields, nor in fields marked for no suggestions.
+
+With **Braille** > **Braille keyboard** > **Expand abbreviations** on, the on-screen braille keyboard expands your abbreviations too, without the UEB contractions. See [](#braille-keyboard-abbreviations).
 
 #### Search emoji and choose symbols {#keyboards-emoji}
 
@@ -611,7 +615,7 @@ Without arrow keys, use the commands **Next word suggestion**, **Previous word s
 
 To type in more than one language with the SandFly keyboard, check two or more languages in **Typing** > **Physical keyboard** > **Keyboard languages**. The languages are those of the word lists.
 
-While the SandFly keyboard types in a text field, Ctrl + Space switches to the next of these languages, and Ctrl + Shift + Space to the previous one. SandFly says the name of the language, such as "Español". The language becomes the **Word list language**, so auto-correct and word suggestions use its words, and so does the spell checker while **Spell checker language** is **Word list language**.
+While the SandFly keyboard types in a text field, Ctrl + Space switches to the next of these languages, and Ctrl + Shift + Space to the previous one. SandFly says the name of the language, such as "Español". The language becomes the **Word list language**, so auto-correct and word suggestions use its words, and so does the spell checker while **Spell checker language** is **Word list language**. Keyboard echo of the characters and words that you type and delete is read in the voice of the language, when the language is in **Speech** > **Voices by language** and **Switch language automatically** is on. See [](#speech-voices-by-language).
 
 On Android 14 and later, the SandFly keyboard has one entry for each of these languages in the keyboard switcher of Android, and the physical keyboard layout changes with the language. A **Word list language** that isn't checked changes to the first language checked. For a keyboard without a layout of its own, Android chooses the layout of the language, such as Spanish for Español. To choose another, open **Typing** > **Physical keyboard** > **Android physical keyboard settings**, select the keyboard, and choose a layout for each language of the SandFly keyboard. Choosing a language of the SandFly keyboard in the keyboard switcher of Android changes the language too. On earlier versions of Android, the layout set in Android settings stays the same for every language.
 

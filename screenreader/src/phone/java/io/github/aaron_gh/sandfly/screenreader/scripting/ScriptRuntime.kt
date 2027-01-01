@@ -18,15 +18,14 @@ package io.github.aaron_gh.sandfly.screenreader.scripting
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Rect
-import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import io.github.aaron_gh.sandfly.screenreader.R
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetReader
+import io.github.aaron_gh.sandfly.screenreader.appwidgets.AppWidgetStore
 import io.github.aaron_gh.sandfly.screenreader.commands.Commands
 import io.github.aaron_gh.sandfly.screenreader.gesture.AppShortcutActions
 import io.github.aaron_gh.sandfly.screenreader.gesture.OpenAppActions
@@ -103,6 +102,8 @@ class ScriptRuntime(
   private val store = manager.store
   private val dialogs = manager.dialogs
   private val nodes = NodeBridge(script.has(PASSWORDS))
+  private val clipboard =
+    ScriptClipboard(manager.service, script.has(PASSWORDS), script.manifest, manager::frontPackage)
   private val timers = HashMap<Int, Runnable>()
   private val fetches = HashSet<Future<*>>()
   private val warned = HashSet<String>()
@@ -112,6 +113,7 @@ class ScriptRuntime(
   private val watchedProxies = ConcurrentHashMap<Int, Runnable>()
   private val nextWatchedProxy = AtomicInteger(1)
   private var recognizing = 0
+  private var readingWidgets = 0
   @Volatile private var askingForFiles = false
   // Set on the main thread by the answers to dialogs.
   @Volatile private var lastUserAction = Long.MIN_VALUE / 2
@@ -645,24 +647,37 @@ class ScriptRuntime(
       promise { settle -> manager.feedback.focus(node) { settle(true, it) } }
     }
     on("fetch", NETWORK) { args -> fetch(args) }
-    on("clipboard.get", CLIPBOARD) {
-      manager.service
-        .getSystemService(ClipboardManager::class.java)
-        ?.primaryClip
-        ?.takeIf { it.itemCount > 0 }
-        ?.getItemAt(0)
-        ?.coerceToText(manager.service)
-        ?.toString() ?: JSONObject.NULL
-    }
-    on("clipboard.set", CLIPBOARD) {
-      val text = it.optString("text")
-      if (text.isEmpty()) {
-        emptyClipboard()
-      } else {
-        apiCheck(manager.service.copyToClipboard(script.manifest.name, text)) {
-          "There is no clipboard"
+    on("widgets.list", SCREEN) { widgetList() }
+    on("widgets.text", SCREEN) { args ->
+      val widgetId = args.optInt("id", 0)
+      apiCheck(AppWidgetStore.find(manager.service, widgetId) != null) {
+        "No widget $widgetId. sf.widgets.list() gives the widgets."
+      }
+      // Each read makes the widget's views on the main thread.
+      apiCheck(readingWidgets < MAX_WIDGET_READS) {
+        "A script can read $MAX_WIDGET_READS widgets at once"
+      }
+      readingWidgets++
+      promise { settle ->
+        manager.feedback.onMain {
+          AppWidgetReader.read(manager.service, widgetId) { result ->
+            handler.post { readingWidgets-- }
+            settle(true, (result as? AppWidgetReader.Result.Text)?.parts?.joinToString("\n"))
+          }
         }
       }
+    }
+    on("clipboard.get", CLIPBOARD) { clipboard.text() ?: JSONObject.NULL }
+    on("clipboard.set", CLIPBOARD) {
+      clipboard.set(it.optString("text")) { text ->
+        manager.service.copyToClipboard(script.manifest.name, text)
+      }
+    }
+    on("clipboard.save", CLIPBOARD) { clipboard.save() ?: JSONObject.NULL }
+    on("clipboard.restore", CLIPBOARD) {
+      val saved = it.opt("saved")
+      apiCheck(saved == null || saved is JSONObject) { ScriptClipboard.NOT_SAVED }
+      clipboard.restore(saved as JSONObject?)
     }
     on("system.action", SYSTEM) { args ->
       val name = args.optString("name")
@@ -701,8 +716,8 @@ class ScriptRuntime(
     }
     on("ui.dialog", DIALOGS) { args ->
       val items = args.optJSONArray("items")
-      apiCheck(items.items().size in 1..MAX_DIALOG_ITEMS) {
-        "A dialog has 1 to $MAX_DIALOG_ITEMS items"
+      apiCheck(items.items().isNotEmpty() && ScriptForm.count(items) <= MAX_DIALOG_ITEMS) {
+        "A dialog has 1 to $MAX_DIALOG_ITEMS items, counting each row and the items in it"
       }
       ScriptForm.check(items)
       val emit = { event: JSONObject ->
@@ -850,6 +865,22 @@ class ScriptRuntime(
     return listed()
   }
 
+  /** The widgets added in App widgets, in their order, for sf.widgets.list. */
+  private fun widgetList(): JSONArray {
+    val context = manager.service
+    val supported = AppWidgetReader.isSupported(context)
+    return JSONArray(
+      AppWidgetStore.read(context).map {
+        jsonObject(
+          "id" to it.id,
+          "name" to it.name,
+          "package" to it.provider.packageName,
+          "available" to (supported && AppWidgetReader.providerInfo(context, it.id) != null),
+        )
+      }
+    )
+  }
+
   private fun translate(args: JSONObject): JSONObject {
     val text = args.optString("text")
     apiCheck(text.isNotBlank()) { "translate needs text" }
@@ -935,18 +966,6 @@ class ScriptRuntime(
         else -> apiError("A binding needs gesture or keys")
       }
     return command to binding
-  }
-
-  /** Empties the clipboard, for clipboard.set with an empty text. The history stays as it is. */
-  private fun emptyClipboard() {
-    val clipboard =
-      manager.service.getSystemService(ClipboardManager::class.java)
-        ?: apiError("There is no clipboard")
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      clipboard.clearPrimaryClip()
-    } else {
-      clipboard.setPrimaryClip(ClipData.newPlainText(null, ""))
-    }
   }
 
   private fun fetch(args: JSONObject): JSONObject {
@@ -1084,6 +1103,7 @@ class ScriptRuntime(
     private const val MAX_SPEECH_SCALE = 4f
     private const val MAX_BRAILLE_CHARS = 1000
     private const val MAX_RECOGNITIONS = 2
+    private const val MAX_WIDGET_READS = 4
     private const val MAX_FILE_BYTES = 1024L * 1024
     private const val MAX_TEXT_EDIT = 10_000
     // A script passes keys with sf.keys.passAll, which ends when the script unloads.

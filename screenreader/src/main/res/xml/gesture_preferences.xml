@@ -17,8 +17,8 @@
     <io.github.aaron_gh.sandfly.material.preference.AccessibilitySuiteSwitchPreference
       android:defaultValue="true"
       android:key="pref_contextual_swipe_actions"
-      android:summary="On, a swipe down presses the screen's primary button, such as OK, Send or Allow, and a swipe up presses the secondary one, such as Cancel or Close, where the screen has them. Otherwise both swipes change the reading control, as before."
-      android:title="Swipe down and up for the screen's actions" />
+      android:summary="On, a swipe down presses the screen's primary button, such as OK, Send or Allow, and a swipe up presses the secondary one, such as Cancel or Close. This is not the Actions menu; an item's own actions stay where they are. Where the screen has no such buttons, both swipes change the reading control as before."
+      android:title="Swipe down and up for the screen's primary and secondary actions" />
 <io.github.aaron_gh.sandfly.material.preference.AccessibilitySuitePreference
       android:title="@string/reset_gesture_settings_title"
       android:key="@string/pref_reset_gesture_settings_key"/>

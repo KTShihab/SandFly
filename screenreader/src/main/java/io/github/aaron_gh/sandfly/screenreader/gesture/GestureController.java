@@ -283,6 +283,13 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  */
 public class GestureController {
 
+  /**
+   * The setting that makes a swipe down run the screen's primary action and a swipe up its secondary
+   * action where the screen has such a button, and leaves both swipes as the reading controls
+   * everywhere else.
+   */
+  private static final String PREF_CONTEXTUAL_SWIPE_ACTIONS = "pref_contextual_swipe_actions";
+
   private static final String LOG_TAG = "GestureController";
 
   private static final String BRAILLE_NOTES_ACTIVITY =
@@ -511,6 +518,9 @@ public class GestureController {
   private void performAction(String action, EventId eventId, boolean automated) {
     // Scripts and macros can name a command that another replaced.
     action = RemovedCommands.current(action);
+    if (contextualSwipeActions(action, eventId)) {
+      return;
+    }
     if (automated
         ? ProHooks.interceptAutomatedCommand(action)
         : ProHooks.interceptCommand(action)) {
@@ -2965,6 +2975,29 @@ public class GestureController {
       case FAILED -> pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.sound(R.raw.complete));
       case DONE -> {}
     }
+  }
+
+  /**
+   * Whether {@code action} is one of the two swipes' reading-control commands and the screen has a
+   * primary action or a secondary action button to run instead, which it then activates. A swipe
+   * down runs the primary action and a swipe up the secondary one, and both keep the reading-control
+   * command where the screen has no such button.
+   */
+  private boolean contextualSwipeActions(String action, EventId eventId) {
+    if (!SharedPreferencesUtils.getSharedPreferences(service)
+        .getBoolean(PREF_CONTEXTUAL_SWIPE_ACTIONS, true)) {
+      return false;
+    }
+    ButtonCommands.Kind kind;
+    if (action.equals(service.getString(R.string.shortcut_value_selected_setting_next_action))) {
+      kind = ButtonCommands.Kind.CONFIRM;
+    } else if (action.equals(
+        service.getString(R.string.shortcut_value_selected_setting_previous_action))) {
+      kind = ButtonCommands.Kind.CANCEL;
+    } else {
+      return false;
+    }
+    return activateButton(kind, eventId);
   }
 
   /**
